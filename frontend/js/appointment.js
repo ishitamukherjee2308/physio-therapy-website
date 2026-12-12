@@ -1,14 +1,15 @@
-/* APPOINTMENT & REAL MOBILE OTP INTEGRATION LOGIC */
+/* APPOINTMENT & REAL EMAIL OTP INTEGRATION LOGIC */
 document.addEventListener('DOMContentLoaded', () => {
     const appointmentForm = document.getElementById('appointmentForm');
     const modal = document.getElementById('confirmModal');
     const closeModal = document.getElementById('closeModal');
 
     const phoneInput = document.getElementById('phone');
+    const emailInput = document.getElementById('email');
     const sendOtpBtn = document.getElementById('sendApptOtpBtn');
     const verifiedBadge = document.getElementById('apptVerifiedBadge');
     const otpPanel = document.getElementById('apptOtpPanel');
-    const sentPhoneSpan = document.getElementById('apptSentPhone');
+    const sentEmailSpan = document.getElementById('apptSentEmail');
     const otpInput = document.getElementById('apptOtpInput');
     const verifyOtpBtn = document.getElementById('verifyApptOtpBtn');
     const resendOtpBtn = document.getElementById('resendApptOtpBtn');
@@ -29,7 +30,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const backendUrl = getBackendUrl();
 
     let verifiedPhone = '';
-    let firebaseIdToken = '';
+    let verifiedEmail = '';
+    let verifiedToken = '';
     let countdownTimer = null;
 
     const showOtpMsg = (text, type = 'error') => {
@@ -56,62 +58,73 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 1000);
     };
 
-    const resetPhoneVerification = () => {
+    const resetVerification = () => {
         verifiedPhone = '';
-        firebaseIdToken = '';
+        verifiedEmail = '';
+        verifiedToken = '';
         if (verifiedBadge) verifiedBadge.hidden = true;
         if (otpPanel) otpPanel.hidden = true;
         if (sendOtpBtn) {
             sendOtpBtn.disabled = false;
-            sendOtpBtn.textContent = '📲 Send Real SMS OTP';
+            sendOtpBtn.textContent = '📧 Send Real Email OTP';
         }
-        window.FirebasePhoneAuth?.reset();
+        window.EmailOtpAuth?.reset();
     };
 
-    phoneInput?.addEventListener('input', () => {
-        const cleaned = (phoneInput.value || '').replace(/\D/g, '').slice(-10);
-        if (verifiedPhone && cleaned !== verifiedPhone) {
-            resetPhoneVerification();
-            showOtpMsg('Number change hua hai — kripya naye number par OTP verify karein.', 'error');
+    const handleIdentityChange = () => {
+        const cleanedPhone = (phoneInput?.value || '').replace(/\D/g, '').slice(-10);
+        const currentEmail = (emailInput?.value || '').trim().toLowerCase();
+        if (verifiedToken && (cleanedPhone !== verifiedPhone || currentEmail !== verifiedEmail)) {
+            resetVerification();
+            showOtpMsg('Phone ya Email change hua hai — kripya dubara Email OTP verify karein.', 'error');
         } else if (otpMsg?.classList.contains('error')) {
             showOtpMsg('');
         }
-    });
+    };
+
+    phoneInput?.addEventListener('input', handleIdentityChange);
+    emailInput?.addEventListener('input', handleIdentityChange);
 
     const handleSendOtp = async () => {
-        const cleaned = (phoneInput?.value || '').replace(/\D/g, '').slice(-10);
-        if (cleaned.length !== 10) {
+        const cleanedPhone = (phoneInput?.value || '').replace(/\D/g, '').slice(-10);
+        const email = (emailInput?.value || '').trim().toLowerCase();
+
+        if (cleanedPhone.length !== 10) {
             showOtpMsg('Kripya sahi 10-digit mobile number daalein.', 'error');
             phoneInput?.focus();
             return;
         }
-
-        if (!window.FirebasePhoneAuth) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            showOtpMsg('Kripya sahi Email address daalein jahan OTP aayega.', 'error');
+            emailInput?.focus();
+            return;
+        }
+        if (!window.EmailOtpAuth) {
             showOtpMsg('OTP service load nahi hui. Kripya page refresh karein.', 'error');
             return;
         }
 
         if (sendOtpBtn) {
             sendOtpBtn.disabled = true;
-            sendOtpBtn.textContent = '⏳ Sending Real SMS OTP...';
+            sendOtpBtn.textContent = '⏳ Sending Email OTP...';
         }
         showOtpMsg('');
 
         try {
-            await window.FirebasePhoneAuth.sendOtp(cleaned, 'appt-recaptcha-container');
-            if (sentPhoneSpan) sentPhoneSpan.textContent = cleaned;
+            await window.EmailOtpAuth.sendOtp({ email, phone: cleanedPhone, purpose: 'appointment' });
+            if (sentEmailSpan) sentEmailSpan.textContent = email;
             if (otpPanel) otpPanel.hidden = false;
             if (otpInput) {
                 otpInput.value = '';
                 otpInput.focus();
             }
             startCountdown(60);
-            showOtpMsg(`Real SMS OTP +91 ${cleaned} par bhej diya gaya hai.`, 'success');
-            if (sendOtpBtn) sendOtpBtn.textContent = '📲 Resend SMS OTP';
+            showOtpMsg(`Real Email OTP ${email} par bhej diya gaya hai. Email inbox check karein.`, 'success');
+            if (sendOtpBtn) sendOtpBtn.textContent = '📧 Resend Email OTP';
         } catch (err) {
             if (otpPanel) otpPanel.hidden = true;
-            showOtpMsg(err.message || 'SMS OTP bhejne me error aaya.', 'error');
-            if (sendOtpBtn) sendOtpBtn.textContent = '📲 Send Real SMS OTP';
+            showOtpMsg(err.message || 'Email OTP bhejne me error aaya.', 'error');
+            if (sendOtpBtn) sendOtpBtn.textContent = '📧 Send Real Email OTP';
         } finally {
             if (sendOtpBtn) sendOtpBtn.disabled = false;
         }
@@ -121,11 +134,12 @@ document.addEventListener('DOMContentLoaded', () => {
     resendOtpBtn?.addEventListener('click', handleSendOtp);
 
     verifyOtpBtn?.addEventListener('click', async () => {
-        const cleaned = (phoneInput?.value || '').replace(/\D/g, '').slice(-10);
+        const cleanedPhone = (phoneInput?.value || '').replace(/\D/g, '').slice(-10);
+        const email = (emailInput?.value || '').trim().toLowerCase();
         const code = (otpInput?.value || '').replace(/\D/g, '').trim();
 
         if (code.length !== 6) {
-            showOtpMsg('Kripya apne SMS me aaya hua 6-digit OTP daalein.', 'error');
+            showOtpMsg('Kripya apni email me aaya hua 6-digit OTP daalein.', 'error');
             otpInput?.focus();
             return;
         }
@@ -137,9 +151,10 @@ document.addEventListener('DOMContentLoaded', () => {
         showOtpMsg('');
 
         try {
-            const fbRes = await window.FirebasePhoneAuth.verifyOtp(code);
-            verifiedPhone = cleaned;
-            firebaseIdToken = fbRes.idToken;
+            const res = await window.EmailOtpAuth.verifyOtp({ email, phone: cleanedPhone, otp: code });
+            verifiedPhone = cleanedPhone;
+            verifiedEmail = email;
+            verifiedToken = res.verifiedToken;
 
             if (otpPanel) otpPanel.hidden = true;
             if (verifiedBadge) verifiedBadge.hidden = false;
@@ -148,7 +163,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 sendOtpBtn.textContent = '✅ OTP Verified';
             }
             if (countdownTimer) clearInterval(countdownTimer);
-            showOtpMsg('Mobile number successfully verify ho gaya! Ab "Confirm Appointment" par click karein.', 'success');
+            showOtpMsg('Email OTP successfully verify ho gaya! Ab "Confirm Appointment" par click karein.', 'success');
         } catch (err) {
             showOtpMsg(err.message || 'OTP verify nahi ho paya. Sahi 6-digit code daalein.', 'error');
         } finally {
@@ -167,14 +182,21 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
 
             const cleanedPhone = (phoneInput?.value || '').replace(/\D/g, '').slice(-10);
+            const email = (emailInput?.value || '').trim().toLowerCase();
+
             if (cleanedPhone.length !== 10) {
                 showOtpMsg('Kripya sahi 10-digit mobile number daalein.', 'error');
                 phoneInput?.focus();
                 return;
             }
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                showOtpMsg('Kripya sahi Email address daalein.', 'error');
+                emailInput?.focus();
+                return;
+            }
 
-            if (!firebaseIdToken || verifiedPhone !== cleanedPhone) {
-                showOtpMsg('Appointment confirm karne se pehle apne mobile number par Real SMS OTP verify karein.', 'error');
+            if (!verifiedToken || verifiedPhone !== cleanedPhone || verifiedEmail !== email) {
+                showOtpMsg('Appointment confirm karne se pehle upar "Send Real Email OTP" par click karke OTP verify karein.', 'error');
                 if (otpPanel && !otpPanel.hidden) {
                     otpInput?.focus();
                 } else {
@@ -195,11 +217,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const payload = {
                 name: (document.getElementById('name')?.value || '').trim(),
                 phone: cleanedPhone,
-                email: (document.getElementById('email')?.value || '').trim(),
+                email,
                 date: document.getElementById('date')?.value || '',
                 time: document.getElementById('time')?.value || '05:00 PM',
                 message: (document.getElementById('message')?.value || '').trim(),
-                firebaseIdToken
+                verifiedToken
             };
 
             try {
@@ -220,7 +242,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         alert(`Thank you ${payload.name}! Your appointment request has been submitted.`);
                     }
                     appointmentForm.reset();
-                    resetPhoneVerification();
+                    resetVerification();
                     showOtpMsg('');
                 } else {
                     showOtpMsg(result.message || 'Failed to submit request. Please check your inputs.', 'error');

@@ -6,6 +6,8 @@ const cookieParser = require('cookie-parser');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const path = require('path');
+const crypto = require('crypto');
+const nodemailer = require('nodemailer');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -57,7 +59,7 @@ const appointmentSchema = new mongoose.Schema({
     id: { type: String, required: true, unique: true },
     name: { type: String, required: true },
     phone: { type: String, required: true },
-    phoneVerified: { type: Boolean, default: false },
+    emailVerified: { type: Boolean, default: false },
     email: String,
     problem: String,
     requestedSlot: String,
@@ -105,70 +107,181 @@ const requireDoctor = (req, res, next) => {
     }
 };
 
-// Firebase Phone Auth Runtime Config & Cryptographic Token Verification
-let cachedFirebaseCerts = null;
-let cachedFirebaseCertsExpiry = 0;
+// Free Real Email OTP Engine (Nodemailer + Stateless HMAC Verification)
+const getOtpSecret = () =>
+    process.env.JWT_SECRET ||
+    process.env.OTP_SECRET ||
+    process.env.GMAIL_APP_PASSWORD ||
+    process.env.SMTP_PASS ||
+    (process.env.NODE_ENV !== 'production' ? 'local-dev-otp-secret' : null);
 
-async function getFirebasePublicCerts() {
-    if (cachedFirebaseCerts && Date.now() < cachedFirebaseCertsExpiry) {
-        return cachedFirebaseCerts;
+function getEmailTransporter() {
+    const gmailUser = (process.env.GMAIL_USER || '').trim();
+    const gmailPass = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '').trim();
+    if (gmailUser && gmailPass) {
+        return {
+            from: `"Roy PhysioCare" <${gmailUser}>`,
+            transporter: nodemailer.createTransport({
+                service: 'gmail',
+                auth: { user: gmailUser, pass: gmailPass }
+            })
+        };
     }
-    const response = await fetch('https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com');
-    if (!response.ok) {
-        throw new Error('Unable to fetch Google Firebase public keys.');
+
+    const smtpHost = (process.env.SMTP_HOST || '').trim();
+    const smtpUser = (process.env.SMTP_USER || '').trim();
+    const smtpPass = (process.env.SMTP_PASS || '').trim();
+    if (smtpHost && smtpUser && smtpPass) {
+        return {
+            from: `"Roy PhysioCare" <${smtpUser}>`,
+            transporter: nodemailer.createTransport({
+                host: smtpHost,
+                port: Number(process.env.SMTP_PORT || 587),
+                secure: Number(process.env.SMTP_PORT) === 465,
+                auth: { user: smtpUser, pass: smtpPass }
+            })
+        };
     }
-    const certs = await response.json();
-    const cacheHeader = response.headers.get('cache-control') || '';
-    const maxAgeMatch = cacheHeader.match(/max-age=(\d+)/);
-    const maxAgeSeconds = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
-    cachedFirebaseCerts = certs;
-    cachedFirebaseCertsExpiry = Date.now() + maxAgeSeconds * 1000;
-    return certs;
+    return null;
 }
 
-async function verifyFirebasePhoneToken(idToken, expectedPhone10) {
-    if (!idToken || typeof idToken !== 'string') {
-        throw new Error('Mobile OTP verification token missing.');
-    }
-    const decodedComplete = jwt.decode(idToken, { complete: true });
-    const kid = decodedComplete?.header?.kid;
-    if (!kid) {
-        throw new Error('Invalid Firebase verification token header.');
-    }
+function computeOtpHmac(secret, otp, email, phone10, expMs) {
+    return crypto
+        .createHmac('sha256', secret)
+        .update(`${otp}:${email}:${phone10}:${expMs}`)
+        .digest('hex');
+}
 
-    const certs = await getFirebasePublicCerts();
-    const publicKey = certs[kid];
-    if (!publicKey) {
-        throw new Error('Matching Google Firebase certificate not found.');
+function verifyEmailVerifiedToken(verifiedToken, expectedEmail, expectedPhone10) {
+    const secret = getOtpSecret();
+    if (!secret) throw new Error('Server OTP secret is not configured.');
+    if (!verifiedToken || typeof verifiedToken !== 'string') {
+        throw new Error('Email OTP verification required.');
     }
-
-    const decoded = jwt.verify(idToken, publicKey, { algorithms: ['RS256'] });
-    const configuredProjectId = process.env.FIREBASE_PROJECT_ID || 'phisyo-therapy-website';
-    if (decoded.aud !== configuredProjectId) {
-        throw new Error('Firebase project mismatch.');
+    const decoded = jwt.verify(verifiedToken, secret);
+    if (!decoded.verified) {
+        throw new Error('Invalid OTP verification status.');
     }
-    if (!decoded.aud || decoded.iss !== `https://securetoken.google.com/${decoded.aud}`) {
-        throw new Error('Invalid Firebase token issuer.');
-    }
-
-    const tokenPhone10 = String(decoded.phone_number || '').replace(/\D/g, '').slice(-10);
-    if (!tokenPhone10 || tokenPhone10 !== expectedPhone10) {
-        throw new Error('Verified phone number does not match the entered number.');
+    if (decoded.email !== expectedEmail || decoded.phone !== expectedPhone10) {
+        throw new Error('Verified email or phone number does not match the form details.');
     }
     return decoded;
 }
 
-app.get('/api/config/firebase', (req, res) => {
-    const config = {
-        apiKey: process.env.FIREBASE_API_KEY || '',
-        authDomain: process.env.FIREBASE_AUTH_DOMAIN || '',
-        projectId: process.env.FIREBASE_PROJECT_ID || '',
-        storageBucket: process.env.FIREBASE_STORAGE_BUCKET || '',
-        messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID || '',
-        appId: process.env.FIREBASE_APP_ID || ''
-    };
-    const configured = Boolean(config.apiKey && config.authDomain && config.projectId && config.appId);
-    return res.json({ configured, config: configured ? config : null });
+app.post('/api/otp/send-email', async (req, res) => {
+    const { email, phone, purpose } = req.body;
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const cleanedPhone = String(phone || '').replace(/\D/g, '').slice(-10);
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+        return res.status(400).json({ message: 'Kripya sahi Email address daalein.' });
+    }
+    if (cleanedPhone.length !== 10) {
+        return res.status(400).json({ message: 'Kripya sahi 10-digit mobile number daalein.' });
+    }
+
+    const mailer = getEmailTransporter();
+    const secret = getOtpSecret();
+    if (!mailer || !secret) {
+        return res.status(503).json({
+            message: 'Real Email OTP bhejne ke liye Netlify Environment Variables me GMAIL_USER aur GMAIL_APP_PASSWORD add karna zaroori hai.'
+        });
+    }
+
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    const expMs = Date.now() + 10 * 60 * 1000;
+    const otpHash = computeOtpHmac(secret, otp, normalizedEmail, cleanedPhone, expMs);
+    const verificationSession = jwt.sign(
+        { email: normalizedEmail, phone: cleanedPhone, otpHash, expMs, purpose: purpose || 'verify' },
+        secret,
+        { expiresIn: '10m' }
+    );
+
+    const actionLabel = purpose === 'appointment'
+        ? 'Appointment Confirmation'
+        : 'Patient Portal Login';
+
+    try {
+        await mailer.transporter.sendMail({
+            from: mailer.from,
+            to: normalizedEmail,
+            subject: `Roy PhysioCare - Your Verification OTP (${otp})`,
+            text: `Roy PhysioCare (${actionLabel})\n\nYour 6-digit verification OTP is: ${otp}\nMobile Number: +91 ${cleanedPhone}\n\nThis OTP is valid for 10 minutes. Do not share it with anyone.\n\nDr. Subhajit Mukherjee, PT\nRoy PhysioCare, Kolkata`,
+            html: `
+                <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; background: #0f172a; color: #f8fafc; border-radius: 16px; border: 1px solid #1e293b;">
+                    <h2 style="color: #2dd4bf; margin: 0 0 8px;">Roy PhysioCare</h2>
+                    <p style="color: #94a3b8; font-size: 14px; margin: 0 0 20px;">Dr. Subhajit Mukherjee, PT | ${actionLabel}</p>
+                    <p style="font-size: 15px; line-height: 1.5; margin: 0 0 16px;">Namaste! Aapka 6-digit verification OTP niche diya gaya hai:</p>
+                    <div style="background: #020617; border: 1px solid #2dd4bf; border-radius: 12px; padding: 16px; text-align: center; margin: 0 0 18px;">
+                        <span style="font-size: 32px; font-weight: 800; letter-spacing: 8px; color: #38bdf8;">${otp}</span>
+                    </div>
+                    <p style="font-size: 13px; color: #cbd5e1; margin: 0 0 8px;">Registered Mobile: <strong>+91 ${cleanedPhone}</strong></p>
+                    <p style="font-size: 12px; color: #94a3b8; margin: 0;">Yeh OTP 10 minutes ke liye valid hai. Kripya isse kisi ke saath share na karein.</p>
+                </div>
+            `
+        });
+
+        return res.json({
+            success: true,
+            message: `Real Email OTP ${normalizedEmail} par bhej diya gaya hai.`,
+            verificationSession
+        });
+    } catch (err) {
+        console.error('Email OTP send error:', err);
+        return res.status(500).json({
+            message: 'Email bhejne me error aaya. GMAIL_USER aur GMAIL_APP_PASSWORD check karein.'
+        });
+    }
+});
+
+app.post('/api/otp/verify-email', (req, res) => {
+    const { email, phone, otp, verificationSession } = req.body;
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const cleanedPhone = String(phone || '').replace(/\D/g, '').slice(-10);
+    const cleanedOtp = String(otp || '').replace(/\D/g, '').trim();
+
+    if (cleanedOtp.length !== 6) {
+        return res.status(400).json({ message: 'Kripya apni email me aaya hua 6-digit OTP daalein.' });
+    }
+    if (!verificationSession) {
+        return res.status(400).json({ message: 'Pehle "Send Real Email OTP" par click karein.' });
+    }
+
+    const secret = getOtpSecret();
+    if (!secret) {
+        return res.status(503).json({ message: 'Server OTP secret is not configured.' });
+    }
+
+    try {
+        const decoded = jwt.verify(verificationSession, secret);
+        if (decoded.email !== normalizedEmail || decoded.phone !== cleanedPhone) {
+            return res.status(400).json({ message: 'Email ya mobile number OTP bheje gaye details se match nahi karta.' });
+        }
+        if (!decoded.expMs || decoded.expMs <= Date.now()) {
+            return res.status(400).json({ message: 'OTP expire ho gaya hai. Naya OTP bhejein.' });
+        }
+
+        const expectedHash = computeOtpHmac(secret, cleanedOtp, normalizedEmail, cleanedPhone, decoded.expMs);
+        const a = Buffer.from(expectedHash, 'hex');
+        const b = Buffer.from(String(decoded.otpHash || ''), 'hex');
+        if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+            return res.status(400).json({ message: 'Galat OTP code. Kripya apni Email inbox check karein.' });
+        }
+
+        const verifiedToken = jwt.sign(
+            { email: normalizedEmail, phone: cleanedPhone, verified: true },
+            secret,
+            { expiresIn: '30m' }
+        );
+
+        return res.json({
+            success: true,
+            message: 'Email OTP successfully verify ho gaya!',
+            verifiedToken
+        });
+    } catch {
+        return res.status(400).json({ message: 'OTP session expire ya invalid hai. Kripya naya OTP mangwayein.' });
+    }
 });
 
 // In-memory fallback for local development when MONGODB_URI is not configured
@@ -364,20 +477,21 @@ app.get('/api/auth/check-role', (req, res) => {
 });
 
 app.post('/api/appointments', async (req, res) => {
-    const { name, phone, email, date, time, message, firebaseIdToken } = req.body;
-    if (!name || !phone || !date) {
-        return res.status(400).json({ message: 'Name, phone number, and date are required.' });
+    const { name, phone, email, date, time, message, verifiedToken } = req.body;
+    if (!name || !phone || !email || !date) {
+        return res.status(400).json({ message: 'Name, phone number, email, and date are required.' });
     }
 
     const cleanedPhone = String(phone).replace(/\D/g, '').slice(-10);
+    const normalizedEmail = String(email).trim().toLowerCase();
     if (cleanedPhone.length !== 10) {
         return res.status(400).json({ message: 'Please provide a valid 10-digit mobile number.' });
     }
 
     try {
-        await verifyFirebasePhoneToken(firebaseIdToken, cleanedPhone);
+        verifyEmailVerifiedToken(verifiedToken, normalizedEmail, cleanedPhone);
     } catch (err) {
-        return res.status(401).json({ message: err.message || 'Mobile OTP verification required.' });
+        return res.status(401).json({ message: err.message || 'Email OTP verification required.' });
     }
 
     await databaseConnection;
@@ -385,8 +499,8 @@ app.post('/api/appointments', async (req, res) => {
         id: String(Date.now()),
         name: name.trim(),
         phone: `+91 ${cleanedPhone}`,
-        phoneVerified: true,
-        email: email ? email.trim() : '',
+        emailVerified: true,
+        email: normalizedEmail,
         problem: message ? message.trim() : 'General consultation',
         requestedSlot: `${date}${time ? ` ${time}` : ''}`,
         status: 'PENDING'
@@ -668,21 +782,22 @@ const patientRecords = [
     }
 ];
 
-// Patient Portal Routes (Real Firebase Phone Auth Verification Only)
-app.post('/api/patient/verify-firebase', async (req, res) => {
-    const { phone, idToken } = req.body;
-    if (!phone || !idToken) {
-        return res.status(400).json({ message: 'Mobile number and Firebase OTP verification token are required.' });
+// Patient Portal Routes (Real Email OTP Verification Only)
+app.post('/api/patient/verify-email', async (req, res) => {
+    const { phone, email, verifiedToken } = req.body;
+    if (!phone || !email || !verifiedToken) {
+        return res.status(400).json({ message: 'Mobile number, email, and OTP verification token are required.' });
     }
     const cleaned = String(phone).replace(/\D/g, '').slice(-10);
+    const normalizedEmail = String(email).trim().toLowerCase();
     if (cleaned.length !== 10) {
         return res.status(400).json({ message: 'Please provide a valid 10-digit mobile number.' });
     }
 
     try {
-        await verifyFirebasePhoneToken(idToken, cleaned);
+        verifyEmailVerifiedToken(verifiedToken, normalizedEmail, cleaned);
     } catch (err) {
-        return res.status(401).json({ message: err.message || 'Mobile OTP verification failed.' });
+        return res.status(401).json({ message: err.message || 'Email OTP verification failed.' });
     }
 
     let patient = patientRecords.find(p => p.phone === cleaned);
@@ -701,6 +816,7 @@ app.post('/api/patient/verify-firebase', async (req, res) => {
         patient = {
             id: 'RPC-PAT-' + cleaned.slice(-4),
             phone: cleaned,
+            email: normalizedEmail,
             name: name,
             age: 35,
             gender: 'General',
@@ -750,17 +866,18 @@ app.post('/api/patient/verify-firebase', async (req, res) => {
 
     return res.json({
         success: true,
-        message: 'Verified successfully via SMS OTP',
+        message: 'Verified successfully via Email OTP',
         patient
     });
 });
 
-app.get('/api/patient/records/:phone', async (req, res) => {
+app.get('/api/patient/records/:phone', (req, res) => {
     const authHeader = req.headers.authorization || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
     const cleaned = req.params.phone.replace(/\D/g, '').slice(-10);
+    const email = String(req.query.email || '').trim().toLowerCase();
     try {
-        await verifyFirebasePhoneToken(token, cleaned);
+        verifyEmailVerifiedToken(token, email, cleaned);
     } catch {
         return res.status(401).json({ message: 'Valid OTP verification token is required.' });
     }

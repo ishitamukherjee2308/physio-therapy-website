@@ -158,12 +158,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const portalDashboard = document.getElementById('portalDashboard');
     const phoneForm = document.getElementById('phoneForm');
     const patientPhoneInput = document.getElementById('patientPhone');
+    const patientEmailInput = document.getElementById('patientEmail');
     const btnSendOtp = document.getElementById('btnSendOtp');
     const otpBox = document.getElementById('otpBox');
     const otpForm = document.getElementById('otpForm');
     const otpInput = document.getElementById('otpInput');
     const btnVerifyOtp = document.getElementById('btnVerifyOtp');
-    const sentPhoneLabel = document.getElementById('sentPhoneLabel');
+    const sentEmailLabel = document.getElementById('sentEmailLabel');
     const formMsg = document.getElementById('formMsg');
     const btnResend = document.getElementById('btnResend');
     const timerVal = document.getElementById('timerVal');
@@ -173,6 +174,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnPrintReceiptBtn = document.getElementById('btnPrintReceiptBtn');
 
     let activePhone = '';
+    let activeEmail = '';
     let countdownTimer = null;
 
     // Helper message function
@@ -201,34 +203,41 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 1000);
     };
 
-    // 1. STEP A: SEND REAL SMS OTP VIA FIREBASE PHONE AUTH
+    // 1. STEP A: SEND REAL EMAIL OTP
     phoneForm?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const rawPhone = patientPhoneInput?.value.trim() || '';
         const cleaned = rawPhone.replace(/\D/g, '').slice(-10);
+        const email = (patientEmailInput?.value || '').trim().toLowerCase();
 
         if (cleaned.length !== 10) {
             showMsg('Kripya sahi 10-digit mobile number daalein.', 'error');
             patientPhoneInput?.focus();
             return;
         }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            showMsg('Kripya sahi Email address daalein jahan OTP aayega.', 'error');
+            patientEmailInput?.focus();
+            return;
+        }
 
-        if (!window.FirebasePhoneAuth) {
+        if (!window.EmailOtpAuth) {
             showMsg('OTP service load nahi hui. Kripya page refresh karein.', 'error');
             return;
         }
 
         activePhone = cleaned;
+        activeEmail = email;
         if (btnSendOtp) {
             btnSendOtp.disabled = true;
-            btnSendOtp.innerHTML = '<span>⏳ Sending Real SMS OTP...</span>';
+            btnSendOtp.innerHTML = '<span>⏳ Sending Real Email OTP...</span>';
         }
         showMsg('', '');
 
         try {
-            await window.FirebasePhoneAuth.sendOtp(cleaned, 'portal-recaptcha-container');
+            await window.EmailOtpAuth.sendOtp({ email, phone: cleaned, purpose: 'portal' });
 
-            if (sentPhoneLabel) sentPhoneLabel.textContent = cleaned;
+            if (sentEmailLabel) sentEmailLabel.textContent = email;
             if (otpBox) {
                 otpBox.style.display = 'block';
                 otpBox.scrollIntoView({ behavior: 'smooth' });
@@ -239,16 +248,16 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             startCountdown(60);
-            showMsg(`Real SMS OTP +91 ${cleaned} par bhej diya gaya hai. Apna phone SMS check karein.`, 'success');
+            showMsg(`Real Email OTP ${email} par bhej diya gaya hai. Apna Email Inbox check karein.`, 'success');
 
             if (btnSendOtp) {
-                btnSendOtp.innerHTML = '<span>📲 Resend Real SMS OTP</span>';
+                btnSendOtp.innerHTML = '<span>📧 Resend Email OTP</span>';
             }
         } catch (err) {
             if (otpBox) otpBox.style.display = 'none';
-            showMsg(err.message || 'SMS OTP bhejne me error aaya.', 'error');
+            showMsg(err.message || 'Email OTP bhejne me error aaya.', 'error');
             if (btnSendOtp) {
-                btnSendOtp.innerHTML = '<span>📲 Send Real SMS OTP</span>';
+                btnSendOtp.innerHTML = '<span>📧 Send Real Email OTP</span>';
             }
         } finally {
             if (btnSendOtp) {
@@ -262,13 +271,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (phoneForm) phoneForm.dispatchEvent(new Event('submit'));
     });
 
-    // 2. STEP B: VERIFY REAL SMS OTP
+    // 2. STEP B: VERIFY REAL EMAIL OTP
     otpForm?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const enteredOtp = (otpInput?.value || '').replace(/\D/g, '').trim();
 
         if (enteredOtp.length !== 6) {
-            showMsg('Kripya SMS me aaya hua 6-digit OTP daalein.', 'error');
+            showMsg('Kripya apni email inbox me aaya hua 6-digit OTP daalein.', 'error');
             otpInput?.focus();
             return;
         }
@@ -280,15 +289,20 @@ document.addEventListener('DOMContentLoaded', () => {
         showMsg('', '');
 
         try {
-            const fbResult = await window.FirebasePhoneAuth.verifyOtp(enteredOtp);
+            const verifyRes = await window.EmailOtpAuth.verifyOtp({
+                email: activeEmail,
+                phone: activePhone,
+                otp: enteredOtp
+            });
             let patientRecord = null;
 
-            const res = await fetch(`${BACKEND_URL}/api/patient/verify-firebase`, {
+            const res = await fetch(`${BACKEND_URL}/api/patient/verify-email`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     phone: activePhone,
-                    idToken: fbResult.idToken
+                    email: activeEmail,
+                    verifiedToken: verifyRes.verifiedToken
                 })
             });
 
@@ -514,7 +528,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 6. SIGN OUT
     btnSignOut?.addEventListener('click', () => {
-        window.FirebasePhoneAuth?.reset();
+        window.EmailOtpAuth?.reset();
         sessionStorage.removeItem('portal_patient_data');
         if (portalDashboard) portalDashboard.style.display = 'none';
         if (loginSection) {
@@ -523,6 +537,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (otpBox) otpBox.style.display = 'none';
         if (patientPhoneInput) patientPhoneInput.value = '';
+        if (patientEmailInput) patientEmailInput.value = '';
         if (otpInput) otpInput.value = '';
         if (formMsg) {
             formMsg.textContent = '';

@@ -37,10 +37,10 @@
         <section class="login-card" id="loginSection">
             <div class="login-card-header">
                 <h2>Access Your Records</h2>
-                <p>Enter the 10-digit mobile number registered during your consultation.</p>
+                <p>Enter your 10-digit mobile number and email address to receive a real 6-digit verification OTP in your email inbox.</p>
             </div>
 
-            <!-- Step A: Enter Phone Number -->
+            <!-- Step A: Enter Phone Number & Email -->
             <form id="phoneForm">
                 <div class="form-group">
                     <label for="patientPhone">Registered Mobile Number *</label>
@@ -50,28 +50,34 @@
                     </div>
                 </div>
 
-                <div id="portal-recaptcha-container"></div>
+                <div class="form-group">
+                    <label for="patientEmail">Email Address (OTP Inbox) *</label>
+                    <div class="phone-input-wrap">
+                        <span class="country-code">📧</span>
+                        <input type="email" id="patientEmail" name="email" placeholder="yourname@gmail.com" required autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false">
+                    </div>
+                </div>
 
                 <button type="submit" class="btn-portal-submit" id="btnSendOtp">
-                    <span>📲 Send Real SMS OTP</span>
+                    <span>📧 Send Real Email OTP</span>
                 </button>
             </form>
 
-            <!-- Step B: OTP Entry (Hidden until real SMS OTP is sent) -->
+            <!-- Step B: OTP Entry (Hidden until real Email OTP is sent) -->
             <div class="otp-box" id="otpBox" style="display: none;">
                 <div class="otp-toast-sms" id="smsNotice">
-                    <div class="sms-icon">📩</div>
+                    <div class="sms-icon">📧</div>
                     <div class="sms-body">
-                        <div class="sms-title">SMS OTP Sent to Your Phone</div>
+                        <div class="sms-title">OTP Sent to Your Email</div>
                         <div class="sms-text">
-                            Aapke mobile number <strong>+91 <span id="sentPhoneLabel"></span></strong> par 6-digit SMS OTP bheja gaya hai. Kripya apna phone SMS inbox check karein.
+                            Aapke email <strong id="sentEmailLabel"></strong> par 6-digit OTP bhej diya gaya hai. Kripya apna Email Inbox (ya Spam folder) check karein.
                         </div>
                     </div>
                 </div>
 
                 <form id="otpForm">
                     <div class="form-group">
-                        <label for="otpInput">Enter 6-Digit SMS OTP *</label>
+                        <label for="otpInput">Enter 6-Digit Email OTP *</label>
                         <div class="otp-input-wrap">
                             <input type="text" id="otpInput" name="otp" inputmode="numeric" maxlength="6" pattern="\d{6}" placeholder="••••••" required autocomplete="one-time-code">
                         </div>
@@ -310,9 +316,7 @@
         <p>© 2026 Dr. Subhajit Mukherjee, PT | Roy PhysioCare. All medical records are confidential.</p>
     </footer>
 
-    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-    <script src="js/firebase-config.js"></script>
+    <script src="js/email-otp.js"></script>
     <script src="js/portal.js"></script>
 </body>
 </html>
