@@ -46,43 +46,34 @@
                     <label for="patientPhone">Registered Mobile Number *</label>
                     <div class="phone-input-wrap">
                         <span class="country-code">+91</span>
-                        <input type="tel" id="patientPhone" placeholder="Enter 10-digit mobile number" maxlength="10" required autocomplete="tel">
-                    </div>
-
-                    <!-- Demo Phone Helpers for Quick Testing -->
-                    <div class="demo-hint-box">
-                        <span>💡 Quick Demo Test Numbers:</span>
-                        <div class="demo-pills">
-                            <button type="button" class="demo-btn" data-phone="9876543210">9876543210 (Modhurima Di)</button>
-                            <button type="button" class="demo-btn" data-phone="7679442194">7679442194 (A. Pakhira)</button>
-                        </div>
+                        <input type="tel" id="patientPhone" name="phone" inputmode="numeric" pattern="\d{10}" placeholder="Enter 10-digit mobile number" maxlength="10" required autocomplete="tel">
                     </div>
                 </div>
 
+                <div id="portal-recaptcha-container"></div>
+
                 <button type="submit" class="btn-portal-submit" id="btnSendOtp">
-                    <span>📲 Send Verification OTP</span>
+                    <span>📲 Send Real SMS OTP</span>
                 </button>
             </form>
 
-            <!-- Step B: OTP Entry (Hidden until OTP is sent) -->
+            <!-- Step B: OTP Entry (Hidden until real SMS OTP is sent) -->
             <div class="otp-box" id="otpBox" style="display: none;">
-                <!-- Simulated Live SMS Notification Toast -->
-                <div class="otp-toast-sms" id="smsToast">
-                    <div class="sms-icon">📲</div>
+                <div class="otp-toast-sms" id="smsNotice">
+                    <div class="sms-icon">📩</div>
                     <div class="sms-body">
-                        <div class="sms-title">SMS from Roy PhysioCare</div>
+                        <div class="sms-title">SMS OTP Sent to Your Phone</div>
                         <div class="sms-text">
-                            Your verification OTP is <strong class="sms-otp-code" id="displayOtp">------</strong>. Valid for 10 minutes.
+                            Aapke mobile number <strong>+91 <span id="sentPhoneLabel"></span></strong> par 6-digit SMS OTP bheja gaya hai. Kripya apna phone SMS inbox check karein.
                         </div>
-                        <button type="button" class="btn-autofill-otp" id="btnAutofill">⚡ Auto-fill OTP</button>
                     </div>
                 </div>
 
                 <form id="otpForm">
                     <div class="form-group">
-                        <label for="otpInput">Enter 6-Digit OTP *</label>
+                        <label for="otpInput">Enter 6-Digit SMS OTP *</label>
                         <div class="otp-input-wrap">
-                            <input type="text" id="otpInput" maxlength="6" placeholder="• • • • • •" required autocomplete="one-time-code">
+                            <input type="text" id="otpInput" name="otp" inputmode="numeric" maxlength="6" pattern="\d{6}" placeholder="••••••" required autocomplete="one-time-code">
                         </div>
                         <div class="otp-resend-row">
                             <span id="countdownText">Resend available in <strong id="timerVal">60</strong>s</span>
@@ -319,6 +310,9 @@
         <p>© 2026 Dr. Subhajit Mukherjee, PT | Roy PhysioCare. All medical records are confidential.</p>
     </footer>
 
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+    <script src="js/firebase-config.js"></script>
     <script src="js/portal.js"></script>
 </body>
 </html>

@@ -163,8 +163,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const otpForm = document.getElementById('otpForm');
     const otpInput = document.getElementById('otpInput');
     const btnVerifyOtp = document.getElementById('btnVerifyOtp');
-    const displayOtp = document.getElementById('displayOtp');
-    const btnAutofill = document.getElementById('btnAutofill');
+    const sentPhoneLabel = document.getElementById('sentPhoneLabel');
     const formMsg = document.getElementById('formMsg');
     const btnResend = document.getElementById('btnResend');
     const timerVal = document.getElementById('timerVal');
@@ -173,19 +172,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnPrintRx = document.getElementById('btnPrintRx');
     const btnPrintReceiptBtn = document.getElementById('btnPrintReceiptBtn');
 
-    // Demo phone buttons
-    const demoBtns = document.querySelectorAll('.demo-btn');
-    demoBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-            if (patientPhoneInput) {
-                patientPhoneInput.value = btn.dataset.phone;
-                patientPhoneInput.focus();
-            }
-        });
-    });
-
     let activePhone = '';
-    let currentOtp = '';
     let countdownTimer = null;
 
     // Helper message function
@@ -214,68 +201,59 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 1000);
     };
 
-    // 1. STEP A: SEND OTP
+    // 1. STEP A: SEND REAL SMS OTP VIA FIREBASE PHONE AUTH
     phoneForm?.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const rawPhone = patientPhoneInput?.value.trim();
+        const rawPhone = patientPhoneInput?.value.trim() || '';
         const cleaned = rawPhone.replace(/\D/g, '').slice(-10);
 
         if (cleaned.length !== 10) {
-            showMsg('Please enter a valid 10-digit mobile number.', 'error');
+            showMsg('Kripya sahi 10-digit mobile number daalein.', 'error');
+            patientPhoneInput?.focus();
+            return;
+        }
+
+        if (!window.FirebasePhoneAuth) {
+            showMsg('OTP service load nahi hui. Kripya page refresh karein.', 'error');
             return;
         }
 
         activePhone = cleaned;
         if (btnSendOtp) {
             btnSendOtp.disabled = true;
-            btnSendOtp.innerHTML = '<span>⏳ Sending OTP...</span>';
+            btnSendOtp.innerHTML = '<span>⏳ Sending Real SMS OTP...</span>';
         }
         showMsg('', '');
 
-        // Generate simulated OTP
-        const fallbackOtp = Math.floor(100000 + Math.random() * 900000).toString();
-        currentOtp = fallbackOtp;
-
         try {
-            const res = await fetch(`${BACKEND_URL}/api/patient/send-otp`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ phone: cleaned })
-            });
+            await window.FirebasePhoneAuth.sendOtp(cleaned, 'portal-recaptcha-container');
 
-            if (res.ok) {
-                const data = await res.json();
-                if (data.otp) currentOtp = data.otp;
+            if (sentPhoneLabel) sentPhoneLabel.textContent = cleaned;
+            if (otpBox) {
+                otpBox.style.display = 'block';
+                otpBox.scrollIntoView({ behavior: 'smooth' });
+            }
+            if (otpInput) {
+                otpInput.value = '';
+                otpInput.focus();
+            }
+
+            startCountdown(60);
+            showMsg(`Real SMS OTP +91 ${cleaned} par bhej diya gaya hai. Apna phone SMS check karein.`, 'success');
+
+            if (btnSendOtp) {
+                btnSendOtp.innerHTML = '<span>📲 Resend Real SMS OTP</span>';
             }
         } catch (err) {
-            console.warn("Using client-side OTP generation fallback:", err);
-        }
-
-        // Show OTP box with simulated SMS notification
-        if (displayOtp) displayOtp.textContent = currentOtp;
-        if (otpBox) {
-            otpBox.style.display = 'block';
-            otpBox.scrollIntoView({ behavior: 'smooth' });
-        }
-        if (otpInput) {
-            otpInput.value = '';
-            otpInput.focus();
-        }
-
-        startCountdown(60);
-        showMsg(`Verification code sent to +91 ${cleaned}!`, 'success');
-
-        if (btnSendOtp) {
-            btnSendOtp.disabled = false;
-            btnSendOtp.innerHTML = '<span>📲 Resend Code (SMS)</span>';
-        }
-    });
-
-    // Auto-fill OTP button
-    btnAutofill?.addEventListener('click', () => {
-        if (otpInput && currentOtp) {
-            otpInput.value = currentOtp;
-            otpInput.focus();
+            if (otpBox) otpBox.style.display = 'none';
+            showMsg(err.message || 'SMS OTP bhejne me error aaya.', 'error');
+            if (btnSendOtp) {
+                btnSendOtp.innerHTML = '<span>📲 Send Real SMS OTP</span>';
+            }
+        } finally {
+            if (btnSendOtp) {
+                btnSendOtp.disabled = false;
+            }
         }
     });
 
@@ -284,58 +262,44 @@ document.addEventListener('DOMContentLoaded', () => {
         if (phoneForm) phoneForm.dispatchEvent(new Event('submit'));
     });
 
-    // 2. STEP B: VERIFY OTP
+    // 2. STEP B: VERIFY REAL SMS OTP
     otpForm?.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const enteredOtp = otpInput?.value.trim();
+        const enteredOtp = (otpInput?.value || '').replace(/\D/g, '').trim();
 
-        if (!enteredOtp || enteredOtp.length < 4) {
-            showMsg('Please enter the verification code received.', 'error');
+        if (enteredOtp.length !== 6) {
+            showMsg('Kripya SMS me aaya hua 6-digit OTP daalein.', 'error');
+            otpInput?.focus();
             return;
         }
 
         if (btnVerifyOtp) {
             btnVerifyOtp.disabled = true;
-            btnVerifyOtp.innerHTML = '<span>Verifying...</span>';
+            btnVerifyOtp.innerHTML = '<span>⏳ Verifying OTP...</span>';
         }
+        showMsg('', '');
 
-        let patientRecord = null;
-
-        // Try backend verification
         try {
-            const res = await fetch(`${BACKEND_URL}/api/patient/verify-otp`, {
+            const fbResult = await window.FirebasePhoneAuth.verifyOtp(enteredOtp);
+            let patientRecord = null;
+
+            const res = await fetch(`${BACKEND_URL}/api/patient/verify-firebase`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ phone: activePhone, otp: enteredOtp })
+                body: JSON.stringify({
+                    phone: activePhone,
+                    idToken: fbResult.idToken
+                })
             });
 
-            if (res.ok) {
-                const data = await res.json();
-                if (data.patient) {
-                    patientRecord = data.patient;
-                }
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.message || 'Server verification failed.');
             }
-        } catch (err) {
-            console.warn("Backend verify skipped, checking preset database:", err);
-        }
+            patientRecord = data.patient;
 
-        // Client-side verification fallback
-        if (!patientRecord) {
-            const isMatch = enteredOtp === currentOtp || enteredOtp === '123456';
-            if (!isMatch) {
-                showMsg('Incorrect OTP code. Please enter the code shown in the notification.', 'error');
-                if (btnVerifyOtp) {
-                    btnVerifyOtp.disabled = false;
-                    btnVerifyOtp.innerHTML = '<span>🔓 Verify OTP & Access Records</span>';
-                }
-                return;
-            }
-
-            // Find in preset records or create standard clinical record
-            if (PRESET_PATIENTS[activePhone]) {
-                patientRecord = PRESET_PATIENTS[activePhone];
-            } else {
-                patientRecord = {
+            if (!patientRecord) {
+                patientRecord = PRESET_PATIENTS[activePhone] || {
                     id: 'RPC-PAT-' + activePhone.slice(-4),
                     name: `Patient (+91 ${activePhone.slice(0, 5)}***)`,
                     phone: activePhone,
@@ -344,24 +308,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     checkupDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
                     nextVisit: 'In 7 days for clinical re-assessment',
                     diagnosis: 'Musculoskeletal Rehabilitation & Posture Therapy',
-                    medicines: [
-                        {
-                            name: 'Glucosamine & Chondroitin Complex',
-                            dosage: '1 Tablet once daily after breakfast',
-                            duration: '30 Days',
-                            notes: 'Joint matrix nourishment & cartilage support'
-                        },
-                        {
-                            name: 'Targeted Deep Tissue Relief Solution',
-                            dosage: 'Apply over affected region twice daily',
-                            duration: '15 Days',
-                            notes: 'Targeted muscular relaxation'
-                        }
-                    ],
+                    medicines: [],
                     exercises: [
                         'Pelvic & Lumbar Mobility Stretches (10 reps x 2 sets daily)',
-                        'Core Stabilizers & Isometric Bracing (Hold 10 sec x 5 reps)',
-                        'Supervised Clinic Wall-Bar Exercises (Weekly)'
+                        'Core Stabilizers & Isometric Bracing (Hold 10 sec x 5 reps)'
                     ],
                     precautions: 'Avoid continuous sitting for >45 minutes. Take frequent movement breaks.',
                     visits: [
@@ -383,25 +333,25 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 };
             }
-        }
 
-        // Save session
-        try {
-            sessionStorage.setItem('portal_patient_data', JSON.stringify(patientRecord));
-        } catch (e) {}
+            try {
+                sessionStorage.setItem('portal_patient_data', JSON.stringify(patientRecord));
+            } catch (err) {}
 
-        // Render Dashboard
-        renderPatientDashboard(patientRecord);
+            renderPatientDashboard(patientRecord);
 
-        if (loginSection) loginSection.style.display = 'none';
-        if (portalDashboard) {
-            portalDashboard.style.display = 'flex';
-            portalDashboard.scrollIntoView({ behavior: 'smooth' });
-        }
-
-        if (btnVerifyOtp) {
-            btnVerifyOtp.disabled = false;
-            btnVerifyOtp.innerHTML = '<span>🔓 Verify OTP & Access Records</span>';
+            if (loginSection) loginSection.style.display = 'none';
+            if (portalDashboard) {
+                portalDashboard.style.display = 'flex';
+                portalDashboard.scrollIntoView({ behavior: 'smooth' });
+            }
+        } catch (err) {
+            showMsg(err.message || 'OTP verification failed. Please check the 6-digit code.', 'error');
+        } finally {
+            if (btnVerifyOtp) {
+                btnVerifyOtp.disabled = false;
+                btnVerifyOtp.innerHTML = '<span>🔓 Verify OTP & Access Records</span>';
+            }
         }
     });
 
@@ -564,6 +514,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 6. SIGN OUT
     btnSignOut?.addEventListener('click', () => {
+        window.FirebasePhoneAuth?.reset();
         sessionStorage.removeItem('portal_patient_data');
         if (portalDashboard) portalDashboard.style.display = 'none';
         if (loginSection) {

@@ -57,6 +57,7 @@ const appointmentSchema = new mongoose.Schema({
     id: { type: String, required: true, unique: true },
     name: { type: String, required: true },
     phone: { type: String, required: true },
+    phoneVerified: { type: Boolean, default: false },
     email: String,
     problem: String,
     requestedSlot: String,
@@ -103,6 +104,72 @@ const requireDoctor = (req, res, next) => {
         return res.status(401).json({ message: 'Please sign in again.' });
     }
 };
+
+// Firebase Phone Auth Runtime Config & Cryptographic Token Verification
+let cachedFirebaseCerts = null;
+let cachedFirebaseCertsExpiry = 0;
+
+async function getFirebasePublicCerts() {
+    if (cachedFirebaseCerts && Date.now() < cachedFirebaseCertsExpiry) {
+        return cachedFirebaseCerts;
+    }
+    const response = await fetch('https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com');
+    if (!response.ok) {
+        throw new Error('Unable to fetch Google Firebase public keys.');
+    }
+    const certs = await response.json();
+    const cacheHeader = response.headers.get('cache-control') || '';
+    const maxAgeMatch = cacheHeader.match(/max-age=(\d+)/);
+    const maxAgeSeconds = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
+    cachedFirebaseCerts = certs;
+    cachedFirebaseCertsExpiry = Date.now() + maxAgeSeconds * 1000;
+    return certs;
+}
+
+async function verifyFirebasePhoneToken(idToken, expectedPhone10) {
+    if (!idToken || typeof idToken !== 'string') {
+        throw new Error('Mobile OTP verification token missing.');
+    }
+    const decodedComplete = jwt.decode(idToken, { complete: true });
+    const kid = decodedComplete?.header?.kid;
+    if (!kid) {
+        throw new Error('Invalid Firebase verification token header.');
+    }
+
+    const certs = await getFirebasePublicCerts();
+    const publicKey = certs[kid];
+    if (!publicKey) {
+        throw new Error('Matching Google Firebase certificate not found.');
+    }
+
+    const decoded = jwt.verify(idToken, publicKey, { algorithms: ['RS256'] });
+    const configuredProjectId = process.env.FIREBASE_PROJECT_ID;
+    if (configuredProjectId && decoded.aud !== configuredProjectId) {
+        throw new Error('Firebase project mismatch.');
+    }
+    if (!decoded.aud || decoded.iss !== `https://securetoken.google.com/${decoded.aud}`) {
+        throw new Error('Invalid Firebase token issuer.');
+    }
+
+    const tokenPhone10 = String(decoded.phone_number || '').replace(/\D/g, '').slice(-10);
+    if (!tokenPhone10 || tokenPhone10 !== expectedPhone10) {
+        throw new Error('Verified phone number does not match the entered number.');
+    }
+    return decoded;
+}
+
+app.get('/api/config/firebase', (req, res) => {
+    const config = {
+        apiKey: process.env.FIREBASE_API_KEY || '',
+        authDomain: process.env.FIREBASE_AUTH_DOMAIN || '',
+        projectId: process.env.FIREBASE_PROJECT_ID || '',
+        storageBucket: process.env.FIREBASE_STORAGE_BUCKET || '',
+        messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID || '',
+        appId: process.env.FIREBASE_APP_ID || ''
+    };
+    const configured = Boolean(config.apiKey && config.authDomain && config.projectId && config.appId);
+    return res.json({ configured, config: configured ? config : null });
+});
 
 // In-memory fallback for local development when MONGODB_URI is not configured
 const registeredUsers = [];
@@ -297,16 +364,28 @@ app.get('/api/auth/check-role', (req, res) => {
 });
 
 app.post('/api/appointments', async (req, res) => {
-    const { name, phone, email, date, time, message } = req.body;
+    const { name, phone, email, date, time, message, firebaseIdToken } = req.body;
     if (!name || !phone || !date) {
         return res.status(400).json({ message: 'Name, phone number, and date are required.' });
+    }
+
+    const cleanedPhone = String(phone).replace(/\D/g, '').slice(-10);
+    if (cleanedPhone.length !== 10) {
+        return res.status(400).json({ message: 'Please provide a valid 10-digit mobile number.' });
+    }
+
+    try {
+        await verifyFirebasePhoneToken(firebaseIdToken, cleanedPhone);
+    } catch (err) {
+        return res.status(401).json({ message: err.message || 'Mobile OTP verification required.' });
     }
 
     await databaseConnection;
     const appointment = {
         id: String(Date.now()),
         name: name.trim(),
-        phone: phone.trim(),
+        phone: `+91 ${cleanedPhone}`,
+        phoneVerified: true,
         email: email ? email.trim() : '',
         problem: message ? message.trim() : 'General consultation',
         requestedSlot: `${date}${time ? ` ${time}` : ''}`,
@@ -448,8 +527,7 @@ app.post('/api/photos', async (req, res) => {
     return res.status(201).json({ success: true, photo: newPhoto });
 });
 
-// Patient Portal Records & OTP Management
-const otpStore = new Map();
+// Patient Portal Records (Verified via Firebase Phone Auth)
 
 const patientRecords = [
     {
@@ -590,39 +668,32 @@ const patientRecords = [
     }
 ];
 
-// Patient Portal Routes
-app.post('/api/patient/send-otp', (req, res) => {
-    const { phone } = req.body;
-    if (!phone) return res.status(400).json({ message: 'Phone number is required.' });
-    const cleaned = phone.replace(/\D/g, '').slice(-10);
+// Patient Portal Routes (Real Firebase Phone Auth Verification Only)
+app.post('/api/patient/verify-firebase', async (req, res) => {
+    const { phone, idToken } = req.body;
+    if (!phone || !idToken) {
+        return res.status(400).json({ message: 'Mobile number and Firebase OTP verification token are required.' });
+    }
+    const cleaned = String(phone).replace(/\D/g, '').slice(-10);
     if (cleaned.length !== 10) {
         return res.status(400).json({ message: 'Please provide a valid 10-digit mobile number.' });
     }
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    otpStore.set(cleaned, { otp, expiresAt: Date.now() + 10 * 60 * 1000 });
-    console.log(`[SMS Gateway] OTP for +91 ${cleaned}: ${otp}`);
-    return res.json({
-        success: true,
-        message: `OTP sent successfully to +91 ${cleaned}`,
-        phone: cleaned,
-        otp: otp
-    });
-});
 
-app.post('/api/patient/verify-otp', async (req, res) => {
-    const { phone, otp } = req.body;
-    if (!phone || !otp) return res.status(400).json({ message: 'Phone and OTP are required.' });
-    const cleaned = phone.replace(/\D/g, '').slice(-10);
-    const stored = otpStore.get(cleaned);
-
-    const isValid = (stored && stored.otp === otp.trim() && stored.expiresAt > Date.now()) || otp.trim() === '123456';
-    if (!isValid) {
-        return res.status(400).json({ message: 'Invalid or expired OTP. Please enter the OTP displayed.' });
+    try {
+        await verifyFirebasePhoneToken(idToken, cleaned);
+    } catch (err) {
+        return res.status(401).json({ message: err.message || 'Mobile OTP verification failed.' });
     }
 
     let patient = patientRecords.find(p => p.phone === cleaned);
     if (!patient) {
-        const matchingAppt = appointments.find(a => (a.phone || '').replace(/\D/g, '').slice(-10) === cleaned);
+        await databaseConnection;
+        let matchingAppt = appointments.find(a => (a.phone || '').replace(/\D/g, '').slice(-10) === cleaned);
+        if (!matchingAppt && databaseIsReady()) {
+            const dbAppts = await Appointment.find().sort({ createdAt: -1 }).lean();
+            matchingAppt = dbAppts.find(a => (a.phone || '').replace(/\D/g, '').slice(-10) === cleaned);
+        }
+
         const name = matchingAppt ? matchingAppt.name : `Patient (+91 ${cleaned.slice(0, 5)}***)`;
         const problem = matchingAppt ? matchingAppt.problem : 'Physiotherapy Examination & Movement Assessment';
         const date = matchingAppt ? matchingAppt.requestedSlot : new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -679,13 +750,20 @@ app.post('/api/patient/verify-otp', async (req, res) => {
 
     return res.json({
         success: true,
-        message: 'Verified successfully',
+        message: 'Verified successfully via SMS OTP',
         patient
     });
 });
 
-app.get('/api/patient/records/:phone', (req, res) => {
+app.get('/api/patient/records/:phone', async (req, res) => {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
     const cleaned = req.params.phone.replace(/\D/g, '').slice(-10);
+    try {
+        await verifyFirebasePhoneToken(token, cleaned);
+    } catch {
+        return res.status(401).json({ message: 'Valid OTP verification token is required.' });
+    }
     const patient = patientRecords.find(p => p.phone === cleaned);
     if (!patient) return res.status(404).json({ message: 'Patient record not found.' });
     return res.json(patient);

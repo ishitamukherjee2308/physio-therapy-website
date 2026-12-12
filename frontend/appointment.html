@@ -38,20 +38,70 @@
             </fieldset>
 
             <fieldset class="input-group">
-                <legend>Phone Number</legend>
-                <input 
-                    type="tel" 
-                    id="phone" 
-                    placeholder="+91 00000 00000"
-                    required
-                >
+                <legend>Phone Number (OTP Verification Required)</legend>
+                <div class="phone-prefix-row">
+                    <span class="phone-prefix">+91</span>
+                    <input 
+                        type="tel" 
+                        id="phone" 
+                        name="phone"
+                        inputmode="numeric"
+                        maxlength="10"
+                        pattern="\d{10}"
+                        autocomplete="tel"
+                        placeholder="Enter 10-digit mobile number"
+                        required
+                    >
+                </div>
             </fieldset>
+
+            <div class="appt-otp-block">
+                <div class="appt-otp-controls">
+                    <button type="button" id="sendApptOtpBtn" class="btn-otp-action">
+                        📲 Send Real SMS OTP
+                    </button>
+                    <span id="apptVerifiedBadge" class="verified-pill" hidden>
+                        ✅ Mobile Verified
+                    </span>
+                </div>
+
+                <div id="appt-recaptcha-container"></div>
+
+                <div id="apptOtpPanel" class="appt-otp-panel" hidden>
+                    <p class="appt-otp-hint">
+                        📩 SMS OTP aapke number <strong>+91 <span id="apptSentPhone"></span></strong> par bheja gaya hai. Phone SMS check karke 6-digit code daalein:
+                    </p>
+                    <div class="appt-otp-input-row">
+                        <input
+                            type="text"
+                            id="apptOtpInput"
+                            name="otp"
+                            inputmode="numeric"
+                            autocomplete="one-time-code"
+                            maxlength="6"
+                            pattern="\d{6}"
+                            placeholder="6-digit SMS OTP"
+                        >
+                        <button type="button" id="verifyApptOtpBtn" class="btn-otp-verify">
+                            🔓 Verify OTP
+                        </button>
+                    </div>
+                    <div class="appt-resend-row">
+                        <span id="apptCountdownWrap">Resend in <strong id="apptTimerVal">60</strong>s</span>
+                        <button type="button" id="resendApptOtpBtn" class="btn-otp-resend" disabled>Resend OTP</button>
+                    </div>
+                </div>
+
+                <p id="apptOtpMsg" class="otp-status-msg" role="status" aria-live="polite"></p>
+            </div>
 
             <fieldset class="input-group">
                 <legend>Email ID (Optional)</legend>
                 <input 
                     type="email" 
                     id="email" 
+                    name="email"
+                    autocomplete="email"
                     placeholder="name@example.com"
                 >
             </fieldset>
@@ -61,13 +111,14 @@
                 <input 
                     type="date" 
                     id="date" 
+                    name="date"
                     required
                 >
             </fieldset>
 
             <fieldset class="input-group">
                 <legend>Preferred Time Slot</legend>
-                <select id="time" style="width: 100%; padding: 12px 15px; background: transparent; border: none; color: white; font-size: 15px; outline: none; cursor: pointer;">
+                <select id="time" name="time" style="width: 100%; padding: 12px 15px; background: transparent; border: none; color: white; font-size: 15px; outline: none; cursor: pointer;">
                     <option value="10:00 AM" style="background: #0f172a; color: #fff;">10:00 AM - Morning Slot</option>
                     <option value="11:30 AM" style="background: #0f172a; color: #fff;">11:30 AM - Morning Slot</option>
                     <option value="02:00 PM" style="background: #0f172a; color: #fff;">02:00 PM - Afternoon Slot</option>
@@ -81,6 +132,7 @@
                 <legend>Describe Your Problem / Symptoms</legend>
                 <textarea 
                     id="message" 
+                    name="message"
                     placeholder="E.g., Sports injury, lower back pain, knee stiffness..."
                     required
                 ></textarea>
@@ -137,6 +189,9 @@
     </div>
 </footer>
 
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="js/firebase-config.js"></script>
 <script src="js/appointment.js"></script>
 
 </body>
