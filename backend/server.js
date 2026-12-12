@@ -143,8 +143,8 @@ async function verifyFirebasePhoneToken(idToken, expectedPhone10) {
     }
 
     const decoded = jwt.verify(idToken, publicKey, { algorithms: ['RS256'] });
-    const configuredProjectId = process.env.FIREBASE_PROJECT_ID;
-    if (configuredProjectId && decoded.aud !== configuredProjectId) {
+    const configuredProjectId = process.env.FIREBASE_PROJECT_ID || 'phisyo-therapy-website';
+    if (decoded.aud !== configuredProjectId) {
         throw new Error('Firebase project mismatch.');
     }
     if (!decoded.aud || decoded.iss !== `https://securetoken.google.com/${decoded.aud}`) {

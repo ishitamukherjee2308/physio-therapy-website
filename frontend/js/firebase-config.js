@@ -7,12 +7,12 @@
      * in your Netlify Environment Variables (fetched securely via /api/config/firebase).
      */
     const INLINE_FIREBASE_CONFIG = {
-        apiKey: '',
-        authDomain: '',
-        projectId: '',
-        storageBucket: '',
-        messagingSenderId: '',
-        appId: ''
+        apiKey: 'AIzaSyAKL0YkMqYwN4JawNNjYDbnj29bxjw6nOU',
+        authDomain: 'phisyo-therapy-website.firebaseapp.com',
+        projectId: 'phisyo-therapy-website',
+        storageBucket: 'phisyo-therapy-website.firebasestorage.app',
+        messagingSenderId: '66846807340',
+        appId: '1:66846807340:web:380c480e0a7dd16e470889'
     };
 
     let activeConfig = null;
@@ -109,6 +109,8 @@
                 return `Yeh domain (${window.location.hostname}) Firebase Authorized Domains me added nahi hai.`;
             case 'auth/captcha-check-failed':
                 return 'reCAPTCHA verification fail hui. Page refresh karke dubara try karein.';
+            case 'auth/operation-not-allowed':
+                return 'Firebase Console me Authentication -> Sign-in method -> Phone abhi Enable nahi hai. Kripya Firebase me Phone OTP ON karein.';
             case 'auth/invalid-verification-code':
                 return 'Galat OTP code. Kripya apne mobile SMS me aaya hua sahi 6-digit OTP daalein.';
             case 'auth/code-expired':
