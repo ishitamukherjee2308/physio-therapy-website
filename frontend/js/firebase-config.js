@@ -110,7 +110,7 @@
             case 'auth/captcha-check-failed':
                 return 'reCAPTCHA verification fail hui. Page refresh karke dubara try karein.';
             case 'auth/operation-not-allowed':
-                return 'Firebase Console me Authentication -> Sign-in method -> Phone abhi Enable nahi hai. Kripya Firebase me Phone OTP ON karein.';
+                return `Firebase SMS blocked (${err?.message || code}). Aapke project me Spark plan ki jagah Blaze plan (Upgrade) aur Authentication -> Settings -> SMS region policy me India (+91) allow hona zaroori hai.`;
             case 'auth/invalid-verification-code':
                 return 'Galat OTP code. Kripya apne mobile SMS me aaya hua sahi 6-digit OTP daalein.';
             case 'auth/code-expired':
