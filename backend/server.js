@@ -218,6 +218,16 @@ app.post('/api/otp/send-email', async (req, res) => {
         return res.status(400).json({ message: 'Kripya sahi 10-digit mobile number daalein.' });
     }
 
+    if (purpose === 'portal') {
+        const existingPatient = await findPatientRecordByEmail(normalizedEmail);
+        if (!existingPatient) {
+            return res.status(404).json({
+                notInList: true,
+                message: 'You are not in the patient list'
+            });
+        }
+    }
+
     const mailer = getEmailTransporter();
     const secret = getOtpSecret();
     if (!mailer || !secret) {
@@ -326,48 +336,30 @@ app.post('/api/otp/verify-email', (req, res) => {
 const registeredUsers = [];
 const defaultUsersReady = (async () => {
     try {
-        const docPassword = await bcrypt.hash('Doctor@123', 10);
+        const docPassword = await bcrypt.hash('Subhajit@02122001', 10);
+        const adminEmail = 'subhajitmukherjee.physio@gmail.com';
         registeredUsers.push({
             name: 'Dr. Subhajit Mukherjee',
-            email: 'subhajitmukherjee.physio@gmail.com',
+            email: adminEmail,
             password: docPassword,
             role: 'doctor'
         });
-        registeredUsers.push({
-            name: 'Dr. Subhajit Mukherjee',
-            email: 'doctor@clinic.com',
-            password: docPassword,
-            role: 'doctor'
-        });
-        const patientPassword = await bcrypt.hash('Patient@123', 10);
-        registeredUsers.push({
-            name: 'Demo Patient',
-            email: 'patient@clinic.com',
-            password: patientPassword,
-            role: 'patient'
-        });
+
+        await databaseConnection;
+        if (databaseIsReady()) {
+            await User.deleteMany({ email: { $in: ['doctor@clinic.com', 'patient@clinic.com'] } });
+            await User.updateOne(
+                { email: adminEmail },
+                { $set: { name: 'Dr. Subhajit Mukherjee', email: adminEmail, password: docPassword, role: 'doctor' } },
+                { upsert: true }
+            );
+        }
     } catch (err) {
-        console.error('Error pre-seeding demo users:', err);
+        console.error('Error configuring admin user:', err);
     }
 })();
 
-const appointments = [{
-    id: '101',
-    name: 'A. Pakhira',
-    phone: '+91 76794 42194',
-    email: 'pakhira@example.com',
-    problem: 'Sports Injury Recovery',
-    requestedSlot: 'Mon 10:00 AM',
-    status: 'PENDING'
-}, {
-    id: '100',
-    name: 'Modhurima Di',
-    phone: '+91 98765 43210',
-    email: 'modhurima@example.com',
-    problem: 'Post-Surgery Lumbar Decompression Rehab',
-    requestedSlot: '18 Jan 2026 11:00 AM',
-    status: 'APPROVED'
-}];
+const appointments = [];
 
 const reviews = [];
 
@@ -441,6 +433,9 @@ app.post('/api/auth/register', upload.any(), async (req, res) => {
     const { email, password, name, role } = req.body;
     if (!email || !password || !name || !role) {
         return res.status(400).json({ message: 'Email, password, name, and role are required.' });
+    }
+    if (String(role).toLowerCase() === 'doctor') {
+        return res.status(403).json({ message: 'Doctor/Admin registration is restricted.' });
     }
     const normalizedEmail = (email || '').toLowerCase().trim();
     await databaseConnection;
@@ -679,169 +674,11 @@ app.post('/api/photos', async (req, res) => {
     return res.status(201).json({ success: true, photo: newPhoto });
 });
 
-// Patient Portal Records (Verified via Firebase Phone Auth)
-
-const patientRecords = [
-    {
-        id: 'RPC-PAT-2026-100',
-        name: 'Modhurima Di',
-        phone: '9876543210',
-        age: 46,
-        gender: 'Female',
-        checkupDate: '18 Jan 2026',
-        nextVisit: '25 Jan 2026',
-        diagnosis: 'Post-Surgery Lumbar Decompression Rehab & Sciatica Relief',
-        medicines: [
-            {
-                name: 'Pregabalin + Methylcobalamin (75mg)',
-                dosage: '1 Capsule at Bedtime',
-                duration: '15 Days',
-                notes: 'Nerve decompression, tingling relief, and neuro-recovery'
-            },
-            {
-                name: 'Glucosamine Sulfate + Collagen Peptides',
-                dosage: '1 Sachet in water after breakfast',
-                duration: '30 Days',
-                notes: 'Spinal cartilage nourishing and connective tissue repair'
-            },
-            {
-                name: 'Thiocolchicoside (4mg)',
-                dosage: '1 Tablet SOS (Only when acute muscle spasm occurs)',
-                duration: '5 Days Max',
-                notes: 'Centrally-acting skeletal muscle relaxation'
-            },
-            {
-                name: 'Dynapar QPS Pain Relief Solution',
-                dosage: 'Apply gently over lower back twice daily',
-                duration: 'As needed',
-                notes: 'Non-steroidal local transdermal anti-inflammatory'
-            }
-        ],
-        exercises: [
-            'Pelvic Tilts & Core Deep Bracing (10 reps x 2 sets daily)',
-            'Prone Lumbar Cobra Extension (Hold 5 secs x 10 reps)',
-            'Treadmill Assisted Gait Training (15 mins under clinical supervision)',
-            'Wall-Bar Spinal Realignment & Traction Stretches (Supervised)',
-            'Gentle Piriformis & Hamstring Stretches (Hold 20 secs x 3 sets)'
-        ],
-        precautions: 'Strictly avoid lifting weights over 5kg. Maintain ergonomic lumbar support while seated. Do not forward bend with straight legs.',
-        visits: [
-            {
-                date: '18 Jan 2026, 11:00 AM',
-                title: 'Initial Post-Surgical Clinical Evaluation',
-                notes: 'Evaluated post-decompression mobility, lumbar active ROM, and gait balance. Commenced manual mobilization and treadmill support.'
-            },
-            {
-                date: '21 Jan 2026, 11:00 AM',
-                title: 'Session 2: Manual Mobilization & Wall Bars',
-                notes: 'Applied spinal mobilization, myofascial decompression cupping, and core stabilizers. Patient reported 40% reduction in morning stiffness.'
-            },
-            {
-                date: '25 Jan 2026, 11:00 AM',
-                title: 'Session 3: Scheduled Follow-up',
-                notes: 'Planned neurorehab reassessment and progression to dynamic agility exercises.'
-            }
-        ],
-        billing: {
-            consultationFee: 800,
-            therapySessions: 3500,
-            totalAmount: 4300,
-            paidAmount: 4300,
-            paymentStatus: 'PAID IN FULL',
-            paymentDate: '18 Jan 2026',
-            paymentMethod: 'UPI / Google Pay',
-            receiptNo: 'RPC-REC-2026-108'
-        }
-    },
-    {
-        id: 'RPC-PAT-2026-101',
-        name: 'A. Pakhira',
-        phone: '7679442194',
-        age: 28,
-        gender: 'Male',
-        checkupDate: '12 Jan 2026',
-        nextVisit: '19 Jan 2026',
-        diagnosis: 'Sports Ankle Inversion Sprain & ATFL Ligament Rehabilitation',
-        medicines: [
-            {
-                name: 'Aceclofenac + Paracetamol (100mg/325mg)',
-                dosage: '1 Tablet twice daily after food',
-                duration: '5 Days',
-                notes: 'Acute anti-inflammatory and pain control'
-            },
-            {
-                name: 'Enzyme Chymoral Forte',
-                dosage: '1 Tablet 3 times daily before food',
-                duration: '5 Days',
-                notes: 'Reduces soft-tissue edema and localized swelling'
-            },
-            {
-                name: 'Joint Calcium + Vitamin D3 (60,000 IU)',
-                dosage: '1 Dose weekly for 4 weeks',
-                duration: '4 Weeks',
-                notes: 'Bone and ligament healing support'
-            }
-        ],
-        exercises: [
-            'Ankle Alphabet Drills & Active Plantar/Dorsiflexion (3 times daily)',
-            'Theraband Resistance Inversion / Eversion (15 reps x 3 sets)',
-            'Coordination Agility Ladder Stepping Drills (In-clinic session)',
-            'Single-Leg Balance Board Wobble Drills (Hold 30 secs x 5 sets)',
-            'Cryotherapy / Ice Compression Pack (15 mins after drills)'
-        ],
-        precautions: 'Wear supportive ankle compression brace during walking drills. Avoid running or high-impact jumping until clinical clearance.',
-        visits: [
-            {
-                date: '12 Jan 2026, 10:00 AM',
-                title: 'Acute Sports Injury Evaluation',
-                notes: 'Diagnosed grade-2 ATFL sprain. Administered therapeutic ultrasound and soft-tissue mobilization.'
-            },
-            {
-                date: '15 Jan 2026, 10:00 AM',
-                title: 'Session 2: Agility & Balance Restoration',
-                notes: 'Agility ladder drills and resistance training. Swelling reduced by 70%.'
-            },
-            {
-                date: '19 Jan 2026, 10:00 AM',
-                title: 'Session 3: Return-to-Sport Assessment',
-                notes: 'Scheduled biomechanical functional test.'
-            }
-        ],
-        billing: {
-            consultationFee: 800,
-            therapySessions: 2400,
-            totalAmount: 3200,
-            paidAmount: 3200,
-            paymentStatus: 'PAID IN FULL',
-            paymentDate: '12 Jan 2026',
-            paymentMethod: 'Credit Card (Online)',
-            receiptNo: 'RPC-REC-2026-109'
-        }
-    }
-];
-
-// Patient Portal & Admin Prescriptions Helpers
-let dbPatientsSeeded = false;
-
-async function ensureSeededPatientsInDb() {
-    await databaseConnection;
-    if (!databaseIsReady() || dbPatientsSeeded) return;
-    dbPatientsSeeded = true;
-    try {
-        for (const seed of patientRecords) {
-            await PatientRecord.updateOne(
-                { phone: seed.phone },
-                { $setOnInsert: seed },
-                { upsert: true }
-            );
-        }
-    } catch (err) {
-        console.warn('Patient seed sync skipped:', err.message);
-    }
-}
+// Patient Portal Records (Starts completely empty — populated by Doctor via Admin Prescriptions)
+const patientRecords = [];
 
 async function listAllPatientRecords() {
-    await ensureSeededPatientsInDb();
+    await databaseConnection;
     if (databaseIsReady()) {
         return PatientRecord.find().sort({ updatedAt: -1 }).lean();
     }
@@ -849,12 +686,21 @@ async function listAllPatientRecords() {
 }
 
 async function findPatientRecordByPhone(cleanedPhone) {
-    await ensureSeededPatientsInDb();
+    await databaseConnection;
     if (databaseIsReady()) {
         const found = await PatientRecord.findOne({ phone: cleanedPhone }).lean();
         if (found) return found;
     }
     return patientRecords.find(p => p.phone === cleanedPhone) || null;
+}
+
+async function findPatientRecordByEmail(normalizedEmail) {
+    await databaseConnection;
+    if (databaseIsReady()) {
+        const found = await PatientRecord.findOne({ email: normalizedEmail }).lean();
+        if (found) return found;
+    }
+    return patientRecords.find(p => (p.email || '').toLowerCase().trim() === normalizedEmail) || null;
 }
 
 function normalizePatientPayload(body, existing) {
@@ -939,14 +785,18 @@ app.get('/api/admin/patients', requireDoctor, async (req, res) => {
 
 app.post('/api/admin/patients', requireDoctor, async (req, res) => {
     const cleaned = String(req.body?.phone || '').replace(/\D/g, '').slice(-10);
+    const normalizedEmail = String(req.body?.email || '').trim().toLowerCase();
     if (cleaned.length !== 10) {
         return res.status(400).json({ message: 'Please enter a valid 10-digit patient mobile number.' });
     }
     if (!String(req.body?.name || '').trim()) {
         return res.status(400).json({ message: 'Patient full name is required.' });
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+        return res.status(400).json({ message: 'Please enter a valid patient email address (required for OTP login).' });
+    }
 
-    const existing = await findPatientRecordByPhone(cleaned);
+    const existing = (await findPatientRecordByPhone(cleaned)) || (await findPatientRecordByEmail(normalizedEmail));
     const record = normalizePatientPayload(req.body, existing);
 
     if (databaseIsReady()) {
@@ -974,7 +824,7 @@ app.post('/api/admin/patients', requireDoctor, async (req, res) => {
 
 app.delete('/api/admin/patients/:phone', requireDoctor, async (req, res) => {
     const cleaned = String(req.params.phone || '').replace(/\D/g, '').slice(-10);
-    await ensureSeededPatientsInDb();
+    await databaseConnection;
     if (databaseIsReady()) {
         await PatientRecord.deleteOne({ phone: cleaned });
     }
@@ -983,7 +833,7 @@ app.delete('/api/admin/patients/:phone', requireDoctor, async (req, res) => {
     return res.json({ success: true });
 });
 
-// Patient Portal Routes (Real Email OTP Verification Only)
+// Patient Portal Routes (Real Email OTP Verification + Registered Patient List Only)
 app.post('/api/patient/verify-email', async (req, res) => {
     const { phone, email, verifiedToken } = req.body;
     if (!phone || !email || !verifiedToken) {
@@ -1001,78 +851,12 @@ app.post('/api/patient/verify-email', async (req, res) => {
         return res.status(401).json({ message: err.message || 'Email OTP verification failed.' });
     }
 
-    let patient = await findPatientRecordByPhone(cleaned);
+    const patient = await findPatientRecordByEmail(normalizedEmail);
     if (!patient) {
-        await databaseConnection;
-        let matchingAppt = appointments.find(a => (a.phone || '').replace(/\D/g, '').slice(-10) === cleaned);
-        if (!matchingAppt && databaseIsReady()) {
-            const dbAppts = await Appointment.find().sort({ createdAt: -1 }).lean();
-            matchingAppt = dbAppts.find(a => (a.phone || '').replace(/\D/g, '').slice(-10) === cleaned);
-        }
-
-        const name = matchingAppt ? matchingAppt.name : `Patient (+91 ${cleaned.slice(0, 5)}***)`;
-        const problem = matchingAppt ? matchingAppt.problem : 'Physiotherapy Examination & Movement Assessment';
-        const date = matchingAppt ? matchingAppt.requestedSlot : new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-
-        patient = {
-            id: 'RPC-PAT-' + cleaned.slice(-4),
-            phone: cleaned,
-            email: normalizedEmail,
-            name: name,
-            age: 35,
-            gender: 'General',
-            checkupDate: date,
-            nextVisit: 'In 7 days for clinical re-assessment',
-            diagnosis: problem,
-            medicines: [
-                {
-                    name: 'Glucosamine Sulfate + Collagen Peptides',
-                    dosage: '1 Sachet after breakfast daily',
-                    duration: '30 Days',
-                    notes: 'Joint nourishment & connective tissue recovery'
-                },
-                {
-                    name: 'Targeted Deep Tissue Pain Solution',
-                    dosage: 'Apply gently twice daily over affected area',
-                    duration: '15 Days',
-                    notes: 'Non-greasy transdermal relief'
-                }
-            ],
-            exercises: [
-                'Active Range of Motion Mobility Stretches (10 reps x 2 sets daily)',
-                'Deep Core Stabilizers & Isometric Bracing (Hold 10 sec x 5 reps)',
-                'Supervised Clinic Wall-Bar Exercises (Weekly)'
-            ],
-            precautions: 'Avoid continuous sitting for >45 minutes. Maintain good posture and hydration.',
-            visits: [
-                {
-                    date: date,
-                    title: 'Initial Clinical Physiotherapy Consultation',
-                    notes: 'Conducted range of motion evaluation and prescribed active rehabilitation roadmap.'
-                }
-            ],
-            billing: {
-                consultationFee: 800,
-                therapySessions: 0,
-                totalAmount: 800,
-                paidAmount: 800,
-                paymentStatus: 'PAID IN FULL',
-                paymentDate: date,
-                paymentMethod: 'UPI / Online Transfer',
-                receiptNo: 'RPC-REC-' + Date.now().toString().slice(-6)
-            }
-        };
-        if (databaseIsReady()) {
-            try {
-                patient = await PatientRecord.findOneAndUpdate(
-                    { phone: cleaned },
-                    { $setOnInsert: patient },
-                    { upsert: true, new: true }
-                ).lean();
-            } catch {}
-        } else {
-            patientRecords.push(patient);
-        }
+        return res.status(404).json({
+            notInList: true,
+            message: 'You are not in the patient list'
+        });
     }
 
     return res.json({
@@ -1092,8 +876,8 @@ app.get('/api/patient/records/:phone', async (req, res) => {
     } catch {
         return res.status(401).json({ message: 'Valid OTP verification token is required.' });
     }
-    const patient = await findPatientRecordByPhone(cleaned);
-    if (!patient) return res.status(404).json({ message: 'Patient record not found.' });
+    const patient = await findPatientRecordByEmail(email);
+    if (!patient) return res.status(404).json({ notInList: true, message: 'You are not in the patient list' });
     return res.json(patient);
 });
 

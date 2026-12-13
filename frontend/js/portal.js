@@ -13,146 +13,6 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     const BACKEND_URL = getBackendUrl();
 
-    // Default Seeded Clinical Records (Fallback & instant client matching)
-    const PRESET_PATIENTS = {
-        '9876543210': {
-            id: 'RPC-PAT-2026-100',
-            name: 'Modhurima Di',
-            phone: '9876543210',
-            age: 46,
-            gender: 'Female',
-            checkupDate: '18 Jan 2026',
-            nextVisit: '25 Jan 2026',
-            diagnosis: 'Post-Surgery Lumbar Decompression Rehab & Sciatica Relief',
-            medicines: [
-                {
-                    name: 'Pregabalin + Methylcobalamin (75mg)',
-                    dosage: '1 Capsule at Bedtime',
-                    duration: '15 Days',
-                    notes: 'Nerve decompression, tingling relief, and neuro-recovery'
-                },
-                {
-                    name: 'Glucosamine Sulfate + Collagen Peptides',
-                    dosage: '1 Sachet in water after breakfast',
-                    duration: '30 Days',
-                    notes: 'Spinal cartilage nourishing and connective tissue repair'
-                },
-                {
-                    name: 'Thiocolchicoside (4mg)',
-                    dosage: '1 Tablet SOS (Only when acute muscle spasm occurs)',
-                    duration: '5 Days Max',
-                    notes: 'Centrally-acting skeletal muscle relaxation'
-                },
-                {
-                    name: 'Dynapar QPS Pain Relief Solution',
-                    dosage: 'Apply gently over lower back twice daily',
-                    duration: 'As needed',
-                    notes: 'Non-steroidal local transdermal anti-inflammatory'
-                }
-            ],
-            exercises: [
-                'Pelvic Tilts & Core Deep Bracing (10 reps x 2 sets daily)',
-                'Prone Lumbar Cobra Extension (Hold 5 secs x 10 reps)',
-                'Treadmill Assisted Gait Training (15 mins under clinical supervision)',
-                'Wall-Bar Spinal Realignment & Traction Stretches (Supervised)',
-                'Gentle Piriformis & Hamstring Stretches (Hold 20 secs x 3 sets)'
-            ],
-            precautions: 'Strictly avoid lifting weights over 5kg. Maintain ergonomic lumbar support while seated. Do not forward bend with straight legs.',
-            visits: [
-                {
-                    date: '18 Jan 2026, 11:00 AM',
-                    title: 'Initial Post-Surgical Clinical Evaluation',
-                    notes: 'Evaluated post-decompression mobility, lumbar active ROM, and gait balance. Commenced manual mobilization and treadmill support.'
-                },
-                {
-                    date: '21 Jan 2026, 11:00 AM',
-                    title: 'Session 2: Manual Mobilization & Wall Bars',
-                    notes: 'Applied spinal mobilization, myofascial decompression cupping, and core stabilizers. Patient reported 40% reduction in morning stiffness.'
-                },
-                {
-                    date: '25 Jan 2026, 11:00 AM',
-                    title: 'Session 3: Scheduled Follow-up',
-                    notes: 'Planned neurorehab reassessment and progression to dynamic agility exercises.'
-                }
-            ],
-            billing: {
-                consultationFee: 800,
-                therapySessions: 3500,
-                totalAmount: 4300,
-                paidAmount: 4300,
-                paymentStatus: 'PAID IN FULL',
-                paymentDate: '18 Jan 2026',
-                paymentMethod: 'UPI / Google Pay',
-                receiptNo: 'RPC-REC-2026-108'
-            }
-        },
-        '7679442194': {
-            id: 'RPC-PAT-2026-101',
-            name: 'A. Pakhira',
-            phone: '7679442194',
-            age: 28,
-            gender: 'Male',
-            checkupDate: '12 Jan 2026',
-            nextVisit: '19 Jan 2026',
-            diagnosis: 'Sports Ankle Inversion Sprain & ATFL Ligament Rehabilitation',
-            medicines: [
-                {
-                    name: 'Aceclofenac + Paracetamol (100mg/325mg)',
-                    dosage: '1 Tablet twice daily after food',
-                    duration: '5 Days',
-                    notes: 'Acute anti-inflammatory and pain control'
-                },
-                {
-                    name: 'Enzyme Chymoral Forte',
-                    dosage: '1 Tablet 3 times daily before food',
-                    duration: '5 Days',
-                    notes: 'Reduces soft-tissue edema and localized swelling'
-                },
-                {
-                    name: 'Joint Calcium + Vitamin D3 (60,000 IU)',
-                    dosage: '1 Dose weekly for 4 weeks',
-                    duration: '4 Weeks',
-                    notes: 'Bone and ligament healing support'
-                }
-            ],
-            exercises: [
-                'Ankle Alphabet Drills & Active Plantar/Dorsiflexion (3 times daily)',
-                'Theraband Resistance Inversion / Eversion (15 reps x 3 sets)',
-                'Coordination Agility Ladder Stepping Drills (In-clinic session)',
-                'Single-Leg Balance Board Wobble Drills (Hold 30 secs x 5 sets)',
-                'Cryotherapy / Ice Compression Pack (15 mins after drills)'
-            ],
-            precautions: 'Wear supportive ankle compression brace during walking drills. Avoid running or high-impact jumping until clinical clearance.',
-            visits: [
-                {
-                    date: '12 Jan 2026, 10:00 AM',
-                    title: 'Acute Sports Injury Evaluation',
-                    notes: 'Diagnosed grade-2 ATFL sprain. Administered therapeutic ultrasound and soft-tissue mobilization.'
-                },
-                {
-                    date: '15 Jan 2026, 10:00 AM',
-                    title: 'Session 2: Agility & Balance Restoration',
-                    notes: 'Agility ladder drills and resistance training. Swelling reduced by 70%.'
-                },
-                {
-                    date: '19 Jan 2026, 10:00 AM',
-                    title: 'Session 3: Return-to-Sport Assessment',
-                    notes: 'Scheduled biomechanical functional test.'
-                }
-            ],
-            billing: {
-                consultationFee: 800,
-                therapySessions: 2400,
-                totalAmount: 3200,
-                paidAmount: 3200,
-                paymentStatus: 'PAID IN FULL',
-                paymentDate: '12 Jan 2026',
-                paymentMethod: 'Credit Card (Online)',
-                receiptNo: 'RPC-REC-2026-109'
-            }
-        }
-    };
-
     // UI Elements
     const loginSection = document.getElementById('loginSection');
     const portalDashboard = document.getElementById('portalDashboard');
@@ -172,6 +32,24 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnSignOut = document.getElementById('btnSignOut');
     const btnPrintRx = document.getElementById('btnPrintRx');
     const btnPrintReceiptBtn = document.getElementById('btnPrintReceiptBtn');
+    const notInListModal = document.getElementById('notInListModal');
+    const closeNotInListBtn = document.getElementById('closeNotInListBtn');
+
+    const showNotInListPopup = () => {
+        if (notInListModal) {
+            notInListModal.hidden = false;
+            closeNotInListBtn?.focus();
+        } else {
+            alert('You are not in the patient list');
+        }
+    };
+
+    closeNotInListBtn?.addEventListener('click', () => {
+        if (notInListModal) notInListModal.hidden = true;
+    });
+    notInListModal?.addEventListener('click', (e) => {
+        if (e.target === notInListModal) notInListModal.hidden = true;
+    });
 
     let activePhone = '';
     let activeEmail = '';
@@ -255,7 +133,12 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } catch (err) {
             if (otpBox) otpBox.style.display = 'none';
-            showMsg(err.message || 'Email OTP bhejne me error aaya.', 'error');
+            if (err.notInList || String(err.message || '').toLowerCase().includes('not in the patient list')) {
+                showMsg('You are not in the patient list.', 'error');
+                showNotInListPopup();
+            } else {
+                showMsg(err.message || 'Email OTP bhejne me error aaya.', 'error');
+            }
             if (btnSendOtp) {
                 btnSendOtp.innerHTML = '<span>📧 Send Real Email OTP</span>';
             }
@@ -308,44 +191,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const data = await res.json();
             if (!res.ok) {
-                throw new Error(data.message || 'Server verification failed.');
+                const err = new Error(data.message || 'Server verification failed.');
+                err.notInList = Boolean(data.notInList) || res.status === 404;
+                throw err;
             }
             patientRecord = data.patient;
 
             if (!patientRecord) {
-                patientRecord = PRESET_PATIENTS[activePhone] || {
-                    id: 'RPC-PAT-' + activePhone.slice(-4),
-                    name: `Patient (+91 ${activePhone.slice(0, 5)}***)`,
-                    phone: activePhone,
-                    age: 34,
-                    gender: 'General',
-                    checkupDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-                    nextVisit: 'In 7 days for clinical re-assessment',
-                    diagnosis: 'Musculoskeletal Rehabilitation & Posture Therapy',
-                    medicines: [],
-                    exercises: [
-                        'Pelvic & Lumbar Mobility Stretches (10 reps x 2 sets daily)',
-                        'Core Stabilizers & Isometric Bracing (Hold 10 sec x 5 reps)'
-                    ],
-                    precautions: 'Avoid continuous sitting for >45 minutes. Take frequent movement breaks.',
-                    visits: [
-                        {
-                            date: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-                            title: 'Comprehensive Physical Assessment',
-                            notes: 'Evaluated movement patterns and prescribed initial therapy regimen.'
-                        }
-                    ],
-                    billing: {
-                        consultationFee: 800,
-                        therapySessions: 0,
-                        totalAmount: 800,
-                        paidAmount: 800,
-                        paymentStatus: 'PAID IN FULL',
-                        paymentDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-                        paymentMethod: 'UPI / Online',
-                        receiptNo: 'RPC-REC-' + Date.now().toString().slice(-6)
-                    }
-                };
+                const err = new Error('You are not in the patient list');
+                err.notInList = true;
+                throw err;
             }
 
             try {
@@ -360,7 +215,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 portalDashboard.scrollIntoView({ behavior: 'smooth' });
             }
         } catch (err) {
-            showMsg(err.message || 'OTP verification failed. Please check the 6-digit code.', 'error');
+            if (err.notInList || String(err.message || '').toLowerCase().includes('not in the patient list')) {
+                showMsg('You are not in the patient list.', 'error');
+                showNotInListPopup();
+            } else {
+                showMsg(err.message || 'OTP verification failed. Please check the 6-digit code.', 'error');
+            }
         } finally {
             if (btnVerifyOtp) {
                 btnVerifyOtp.disabled = false;

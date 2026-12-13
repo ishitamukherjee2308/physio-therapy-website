@@ -24,7 +24,7 @@
                 <div class="rx-section-head">
                     <div>
                         <h3>Patient Prescriptions (Rx)</h3>
-                        <p class="rx-subtext">Yahan sirf patient ka Name, Mobile Number, Check-up Date, Medicines aur Paid Amount add ya edit karein — yeh seedha Patient Portal par sync hota hai.</p>
+                        <p class="rx-subtext">Yahan patient ka Name, Mobile Number, Email ID, Check-up Date, Medicines aur Paid Amount add ya edit karein — yeh seedha Patient Portal par sync hota hai.</p>
                     </div>
                     <button type="button" class="btn-view" id="rxNewPatientBtn">+ New Patient Rx</button>
                 </div>
@@ -55,15 +55,22 @@
                         <span class="rx-sync-badge">Syncs Live with Patient Portal</span>
                     </div>
 
-                    <div class="rx-grid-4">
+                    <div class="rx-grid-3">
                         <div class="rx-field">
                             <label for="rxName">Patient Name *</label>
-                            <input type="text" id="rxName" placeholder="e.g. Modhurima Di" required>
+                            <input type="text" id="rxName" placeholder="e.g. Rahul Das" required>
                         </div>
                         <div class="rx-field">
                             <label for="rxPhone">Mobile Number (10 digits) *</label>
-                            <input type="tel" id="rxPhone" inputmode="numeric" maxlength="10" pattern="\d{10}" placeholder="e.g. 8100424790" required>
+                            <input type="tel" id="rxPhone" inputmode="numeric" maxlength="10" pattern="\d{10}" placeholder="e.g. 9876543210" required>
                         </div>
+                        <div class="rx-field">
+                            <label for="rxEmail">Patient Email ID (For OTP Login) *</label>
+                            <input type="email" id="rxEmail" placeholder="patient@gmail.com" required>
+                        </div>
+                    </div>
+
+                    <div class="rx-grid-2">
                         <div class="rx-field">
                             <label for="rxCheckupDate">Check-up Date *</label>
                             <input type="text" id="rxCheckupDate" placeholder="e.g. 13 Dec 2026" required>

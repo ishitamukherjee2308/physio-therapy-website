@@ -103,13 +103,13 @@
             <!-- Patient Profile Bar -->
             <div class="patient-profile-card">
                 <div class="profile-main-info">
-                    <div class="patient-avatar-circle" id="patientInitials">MD</div>
+                    <div class="patient-avatar-circle" id="patientInitials">PT</div>
                     <div class="patient-name-wrap">
-                        <h2 id="patientFullName">Modhurima Di</h2>
+                        <h2 id="patientFullName">Patient Name</h2>
                         <div class="patient-meta-tags">
                             <span class="tag-active-patient">● Active Care Program</span>
-                            <span>📱 +91 <strong id="patientPhoneDisplay">9876543210</strong></span>
-                            <span>🆔 <strong id="patientIdDisplay">RPC-PAT-100</strong></span>
+                            <span>📱 +91 <strong id="patientPhoneDisplay">----------</strong></span>
+                            <span>🆔 <strong id="patientIdDisplay">RPC-PAT</strong></span>
                         </div>
                     </div>
                 </div>
@@ -131,22 +131,22 @@
             <div class="stats-summary-grid">
                 <div class="stat-metric-card">
                     <div class="metric-title">Last Check-up Date</div>
-                    <div class="metric-value" id="cardCheckupDate">18 Jan 2026</div>
+                    <div class="metric-value" id="cardCheckupDate">---</div>
                     <div class="metric-sub">Supervised Clinical Visit</div>
                 </div>
                 <div class="stat-metric-card">
                     <div class="metric-title">Next Follow-Up Slot</div>
-                    <div class="metric-value" id="cardNextVisit">25 Jan 2026</div>
+                    <div class="metric-value" id="cardNextVisit">---</div>
                     <div class="metric-sub">Re-evaluation & Progress</div>
                 </div>
                 <div class="stat-metric-card">
                     <div class="metric-title">Total Fee Paid</div>
-                    <div class="metric-value" id="cardPaidAmount" style="color: #34d399;">₹4,300</div>
+                    <div class="metric-value" id="cardPaidAmount" style="color: #34d399;">₹0</div>
                     <div class="metric-sub">Status: Settled (Receipt Ready)</div>
                 </div>
                 <div class="stat-metric-card">
                     <div class="metric-title">Active Regimen</div>
-                    <div class="metric-value" id="cardActiveCount">3 Meds + 4 Ex</div>
+                    <div class="metric-value" id="cardActiveCount">---</div>
                     <div class="metric-sub">Tailored by Dr. Subhajit</div>
                 </div>
             </div>
@@ -315,6 +315,19 @@
     <footer class="footer" style="text-align: center; padding: 40px 20px; border-top: 1px solid var(--border-glass); color: #64748b; font-size: 0.9rem;">
         <p>© 2026 Dr. Subhajit Mukherjee, PT | Roy PhysioCare. All medical records are confidential.</p>
     </footer>
+
+    <!-- Not In Patient List Popup Modal -->
+    <div id="notInListModal" class="portal-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="notInListTitle" hidden>
+        <div class="portal-modal-card">
+            <div class="portal-modal-icon">⚠️</div>
+            <h3 id="notInListTitle">You are not in the patient list</h3>
+            <p>Is email ID se abhi koi prescription ya patient record registered nahi hai. Kripya pehle appointment book karein ya clinic me apna record add karwayein.</p>
+            <div class="portal-modal-actions">
+                <a href="appointment.html" class="btn-portal-submit" style="text-decoration: none; display: inline-flex; justify-content: center; width: auto; padding: 12px 22px;">📝 Book Appointment</a>
+                <button type="button" id="closeNotInListBtn" class="btn-action-pill btn-signout" style="padding: 12px 22px;">Close</button>
+            </div>
+        </div>
+    </div>
 
     <script src="js/email-otp.js"></script>
     <script src="js/portal.js"></script>

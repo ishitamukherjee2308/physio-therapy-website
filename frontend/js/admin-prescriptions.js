@@ -43,6 +43,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const rxNewPatientBtn = document.getElementById('rxNewPatientBtn');
     const rxPhoneInput = document.getElementById('rxPhone');
     const rxNameInput = document.getElementById('rxName');
+    const rxEmailInput = document.getElementById('rxEmail');
     const rxCheckupDateInput = document.getElementById('rxCheckupDate');
     const rxPaidAmountInput = document.getElementById('rxPaidAmount');
     const rxMedicinesContainer = document.getElementById('rxMedicinesContainer');
@@ -105,6 +106,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         if (rxNameInput) rxNameInput.value = prefill.name || '';
         if (rxPhoneInput) rxPhoneInput.value = prefill.phone || '';
+        if (rxEmailInput) rxEmailInput.value = prefill.email || '';
         if (rxCheckupDateInput) rxCheckupDateInput.value = prefill.checkupDate || getTodayFormatted();
         if (rxPaidAmountInput) {
             const paid = prefill.billing?.paidAmount ?? prefill.billing?.totalAmount ?? prefill.paidAmount ?? 800;
@@ -130,7 +132,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         modalActivePatient = patient;
         if (rxModalTitle) rxModalTitle.textContent = `Prescription: ${patient.name || 'Patient'}`;
         if (rxModalMeta) {
-            rxModalMeta.textContent = `Mobile: +91 ${patient.phone} | Check-up Date: ${patient.checkupDate || 'Recent'}`;
+            rxModalMeta.textContent = `Mobile: +91 ${patient.phone}${patient.email ? ` | Email: ${patient.email}` : ''} | Check-up Date: ${patient.checkupDate || 'Recent'}`;
         }
 
         const medsHtml = (patient.medicines || []).length > 0
@@ -195,7 +197,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const paidAmt = Number(p.billing?.paidAmount ?? p.billing?.totalAmount ?? 0).toLocaleString('en-IN');
                 return `
                     <tr>
-                        <td><strong>${escapeHtml(p.name)}</strong></td>
+                        <td><strong>${escapeHtml(p.name)}</strong>${p.email ? `<br><span style="font-size:0.78rem; color:#94a3b8;">${escapeHtml(p.email)}</span>` : ''}</td>
                         <td>+91 ${escapeHtml(p.phone)}</td>
                         <td>${escapeHtml(p.checkupDate || 'Recent')}</td>
                         <td>${medPreview}</td>
@@ -241,6 +243,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         e.preventDefault();
         const phone = (rxPhoneInput?.value || '').replace(/\D/g, '').slice(-10);
         const name = (rxNameInput?.value || '').trim();
+        const email = (rxEmailInput?.value || '').trim().toLowerCase();
         const checkupDate = (rxCheckupDateInput?.value || '').trim() || getTodayFormatted();
         const paidAmount = Math.max(0, Number(rxPaidAmountInput?.value || 0));
 
@@ -260,6 +263,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             rxPhoneInput?.focus();
             return;
         }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            if (rxSaveMsg) {
+                rxSaveMsg.textContent = 'Patient ka sahi Email ID daalein (OTP login ke liye zaroori hai).';
+                rxSaveMsg.className = 'rx-save-msg error';
+            }
+            rxEmailInput?.focus();
+            return;
+        }
 
         const medicines = Array.from(rxMedicinesContainer?.querySelectorAll('.rx-med-row') || [])
             .map(row => ({
@@ -273,6 +284,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const payload = {
             name,
             phone,
+            email,
             checkupDate,
             medicines,
             paidAmount,
@@ -339,10 +351,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const params = new URLSearchParams(window.location.search);
     const qPhone = (params.get('phone') || '').replace(/\D/g, '').slice(-10);
     const qName = params.get('name') || '';
+    const qEmail = params.get('email') || '';
     const qDate = params.get('date') || '';
 
-    if (qPhone || qName) {
+    if (qPhone || qName || qEmail) {
         const matched = allPatientsCache.find(p =>
+            (qEmail && (p.email || '').toLowerCase() === qEmail.toLowerCase()) ||
             (qPhone && p.phone === qPhone) ||
             (qName && p.name.toLowerCase() === qName.toLowerCase())
         );
@@ -352,6 +366,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             resetRxForm({
                 phone: qPhone,
                 name: qName,
+                email: qEmail,
                 checkupDate: qDate || getTodayFormatted()
             });
         }

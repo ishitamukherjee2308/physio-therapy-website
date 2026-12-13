@@ -69,7 +69,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             data.forEach(patient => {
                 const tr = document.createElement('tr');
-                [patient.name, patient.problem, patient.requestedSlot].forEach((value) => {
+
+                const nameCell = document.createElement('td');
+                const contactParts = [patient.phone, patient.email].filter(Boolean).join(' • ');
+                nameCell.innerHTML = `<strong>${escapeHtml(patient.name || 'Patient')}</strong>${contactParts ? `<br><span style="font-size:0.78rem; color:#94a3b8;">${escapeHtml(contactParts)}</span>` : ''}`;
+                tr.appendChild(nameCell);
+
+                [patient.problem, patient.requestedSlot].forEach((value) => {
                     const cell = document.createElement('td');
                     cell.textContent = value || '—';
                     tr.appendChild(cell);
@@ -107,7 +113,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!response.ok) return;
 
             const data = await response.json();
-            if (!data || data.length === 0) return;
+            const scheduleGrid = document.getElementById('scheduleGrid');
+
+            if (!data || data.length === 0) {
+                historyListContainer.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-dim); padding: 20px;">No checked patients yet.</td></tr>`;
+                if (scheduleGrid) {
+                    scheduleGrid.innerHTML = `<div class="day-col" style="grid-column: 1 / -1; text-align: center;"><p style="color: var(--text-dim); padding: 12px 0;">No accepted appointments scheduled yet.</p></div>`;
+                }
+                return;
+            }
 
             historyListContainer.innerHTML = "";
             data.forEach(item => {
@@ -118,12 +132,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 tr.appendChild(dateCell);
 
                 const nameCell = document.createElement('td');
-                nameCell.textContent = item.name || 'Anonymous';
+                const contactInfo = [item.phone, item.email].filter(Boolean).join(' • ');
+                nameCell.innerHTML = `<strong>${escapeHtml(item.name || 'Anonymous')}</strong>${contactInfo ? `<br><span style="font-size:0.76rem; color:#94a3b8;">${escapeHtml(contactInfo)}</span>` : ''}`;
                 tr.appendChild(nameCell);
 
                 const problemCell = document.createElement('td');
                 const badgeColor = item.status === 'APPROVED' ? '#10b981' : '#f87171';
-                problemCell.innerHTML = `<span style="color: ${badgeColor}; font-weight: 700; margin-right: 8px;">[${item.status}]</span> ${item.problem || 'Therapy'}`;
+                problemCell.innerHTML = `<span style="color: ${badgeColor}; font-weight: 700; margin-right: 8px;">[${escapeHtml(item.status)}]</span> ${escapeHtml(item.problem || 'Therapy')}`;
                 tr.appendChild(problemCell);
 
                 const rxCell = document.createElement('td');
@@ -141,6 +156,20 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 historyListContainer.appendChild(tr);
             });
+
+            if (scheduleGrid) {
+                const approved = data.filter(item => item.status === 'APPROVED');
+                if (approved.length === 0) {
+                    scheduleGrid.innerHTML = `<div class="day-col" style="grid-column: 1 / -1; text-align: center;"><p style="color: var(--text-dim); padding: 12px 0;">No accepted appointments scheduled yet.</p></div>`;
+                } else {
+                    scheduleGrid.innerHTML = approved.map(item => `
+                        <div class="day-col">
+                            <h4>${escapeHtml(item.requestedSlot || 'Scheduled')}</h4>
+                            <div class="slot booked">${escapeHtml(item.name || 'Patient')} — ${escapeHtml(item.problem || 'Consultation')}</div>
+                        </div>
+                    `).join('');
+                }
+            }
         } catch (err) {
             console.warn("History fetch skipped:", err.message);
         }
@@ -254,6 +283,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const q = new URLSearchParams({
                 phone: modalActivePatient.phone || '',
                 name: modalActivePatient.name || '',
+                email: modalActivePatient.email || '',
                 date: modalActivePatient.checkupDate || ''
             });
             window.location.href = `admin-prescriptions.html?${q.toString()}`;
@@ -279,9 +309,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const phone = histBtn.dataset.phone || '';
         const name = histBtn.dataset.name || 'Patient';
+        const email = histBtn.dataset.email || '';
         const slot = histBtn.dataset.slot || '';
 
         const matched = allPatientsCache.find(p =>
+            (email && (p.email || '').toLowerCase() === email.toLowerCase()) ||
             (phone && p.phone === phone) ||
             (name && p.name.toLowerCase() === name.toLowerCase())
         );
@@ -289,7 +321,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (matched) {
             openRxModal(matched);
         } else {
-            const q = new URLSearchParams({ phone, name, date: slot });
+            const q = new URLSearchParams({ phone, name, email, date: slot });
             window.location.href = `admin-prescriptions.html?${q.toString()}`;
         }
     });

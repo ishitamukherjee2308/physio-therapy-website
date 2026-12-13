@@ -37,7 +37,9 @@
 
             const data = await res.json().catch(() => ({}));
             if (!res.ok || !data.verificationSession) {
-                throw new Error(data.message || 'Email OTP bhejne me problem aayi.');
+                const err = new Error(data.message || 'Email OTP bhejne me problem aayi.');
+                err.notInList = Boolean(data.notInList);
+                throw err;
             }
 
             verificationSession = data.verificationSession;
