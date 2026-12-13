@@ -92,6 +92,43 @@ const photoSchema = new mongoose.Schema({
 
 const Photo = mongoose.models.Photo || mongoose.model('Photo', photoSchema);
 
+const patientRecordSchema = new mongoose.Schema({
+    id: { type: String, required: true },
+    phone: { type: String, required: true, unique: true, trim: true },
+    email: { type: String, default: '' },
+    name: { type: String, required: true },
+    age: { type: Number, default: 35 },
+    gender: { type: String, default: 'General' },
+    checkupDate: { type: String, default: '' },
+    nextVisit: { type: String, default: '' },
+    diagnosis: { type: String, default: '' },
+    medicines: [{
+        name: String,
+        dosage: String,
+        duration: String,
+        notes: String
+    }],
+    exercises: [String],
+    precautions: { type: String, default: '' },
+    visits: [{
+        date: String,
+        title: String,
+        notes: String
+    }],
+    billing: {
+        consultationFee: { type: Number, default: 800 },
+        therapySessions: { type: Number, default: 0 },
+        totalAmount: { type: Number, default: 800 },
+        paidAmount: { type: Number, default: 800 },
+        paymentStatus: { type: String, default: 'PAID IN FULL' },
+        paymentDate: { type: String, default: '' },
+        paymentMethod: { type: String, default: 'UPI / Online' },
+        receiptNo: { type: String, default: '' }
+    }
+}, { timestamps: true });
+
+const PatientRecord = mongoose.models.PatientRecord || mongoose.model('PatientRecord', patientRecordSchema);
+
 const databaseIsReady = () => mongoose.connection.readyState === 1;
 
 const requireDoctor = (req, res, next) => {
@@ -287,7 +324,7 @@ app.post('/api/otp/verify-email', (req, res) => {
 
 // In-memory fallback for local development when MONGODB_URI is not configured
 const registeredUsers = [];
-(async () => {
+const defaultUsersReady = (async () => {
     try {
         const docPassword = await bcrypt.hash('Doctor@123', 10);
         registeredUsers.push({
@@ -436,7 +473,7 @@ app.post('/api/auth/login', async (req, res) => {
         });
     }
     const normalizedEmail = (email || '').toLowerCase().trim();
-    await databaseConnection;
+    await Promise.all([databaseConnection, defaultUsersReady]);
     const user = databaseIsReady()
         ? await User.findOne({ email: normalizedEmail }).lean()
         : registeredUsers.find(candidate => candidate.email === normalizedEmail);
@@ -783,6 +820,168 @@ const patientRecords = [
     }
 ];
 
+// Patient Portal & Admin Prescriptions Helpers
+let dbPatientsSeeded = false;
+
+async function ensureSeededPatientsInDb() {
+    await databaseConnection;
+    if (!databaseIsReady() || dbPatientsSeeded) return;
+    dbPatientsSeeded = true;
+    try {
+        for (const seed of patientRecords) {
+            await PatientRecord.updateOne(
+                { phone: seed.phone },
+                { $setOnInsert: seed },
+                { upsert: true }
+            );
+        }
+    } catch (err) {
+        console.warn('Patient seed sync skipped:', err.message);
+    }
+}
+
+async function listAllPatientRecords() {
+    await ensureSeededPatientsInDb();
+    if (databaseIsReady()) {
+        return PatientRecord.find().sort({ updatedAt: -1 }).lean();
+    }
+    return patientRecords;
+}
+
+async function findPatientRecordByPhone(cleanedPhone) {
+    await ensureSeededPatientsInDb();
+    if (databaseIsReady()) {
+        const found = await PatientRecord.findOne({ phone: cleanedPhone }).lean();
+        if (found) return found;
+    }
+    return patientRecords.find(p => p.phone === cleanedPhone) || null;
+}
+
+function normalizePatientPayload(body, existing) {
+    const cleaned = String(body.phone || '').replace(/\D/g, '').slice(-10);
+    const consultFee = Math.max(0, Number(body.billing?.consultationFee ?? body.consultationFee ?? 800) || 0);
+    const therapyFee = Math.max(0, Number(body.billing?.therapySessions ?? body.therapySessions ?? 0) || 0);
+    const totalAmount = Math.max(0, Number(body.billing?.totalAmount ?? (consultFee + therapyFee)) || (consultFee + therapyFee));
+    const paidAmount = Math.max(0, Number(body.billing?.paidAmount ?? totalAmount) || 0);
+    const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    const checkupDate = String(body.checkupDate || existing?.checkupDate || todayStr).trim();
+
+    const medicines = Array.isArray(body.medicines)
+        ? body.medicines
+            .filter(m => m && String(m.name || '').trim())
+            .map(m => ({
+                name: String(m.name).trim(),
+                dosage: String(m.dosage || 'As prescribed').trim(),
+                duration: String(m.duration || '15 Days').trim(),
+                notes: String(m.notes || '').trim()
+            }))
+        : (existing?.medicines || []);
+
+    const exercises = Array.isArray(body.exercises)
+        ? body.exercises.map(ex => String(ex || '').trim()).filter(Boolean)
+        : (existing?.exercises || []);
+
+    let visits = Array.isArray(body.visits)
+        ? body.visits.filter(v => v && String(v.title || v.notes || '').trim())
+        : (existing?.visits ? [...existing.visits] : []);
+
+    if (body.newVisitTitle || body.newVisitNotes) {
+        visits.unshift({
+            date: checkupDate,
+            title: String(body.newVisitTitle || 'Clinical Consultation & Review').trim(),
+            notes: String(body.newVisitNotes || body.diagnosis || 'Reviewed progress and updated regimen.').trim()
+        });
+    } else if (visits.length === 0) {
+        visits.push({
+            date: checkupDate,
+            title: 'Clinical Physiotherapy Evaluation',
+            notes: String(body.diagnosis || 'Assessed physical mobility and prescribed treatment plan.').trim()
+        });
+    }
+
+    return {
+        id: existing?.id || body.id || `RPC-PAT-${cleaned.slice(-4)}`,
+        phone: cleaned,
+        email: String(body.email ?? existing?.email ?? '').trim().toLowerCase(),
+        name: String(body.name || existing?.name || `Patient (+91 ${cleaned.slice(0, 5)}***)`).trim(),
+        age: Number(body.age || existing?.age || 35) || 35,
+        gender: String(body.gender || existing?.gender || 'General').trim(),
+        checkupDate,
+        nextVisit: String(body.nextVisit || existing?.nextVisit || 'As advised').trim(),
+        diagnosis: String(body.diagnosis || existing?.diagnosis || 'Clinical Physiotherapy Rehab').trim(),
+        medicines,
+        exercises,
+        precautions: String(body.precautions ?? existing?.precautions ?? 'Follow prescribed posture and hydration guidelines.').trim(),
+        visits,
+        billing: {
+            consultationFee: consultFee,
+            therapySessions: therapyFee,
+            totalAmount,
+            paidAmount,
+            paymentStatus: String(body.billing?.paymentStatus || body.paymentStatus || (paidAmount >= totalAmount ? 'PAID IN FULL' : 'PARTIAL / DUE')).trim(),
+            paymentDate: String(body.billing?.paymentDate || body.paymentDate || checkupDate).trim(),
+            paymentMethod: String(body.billing?.paymentMethod || body.paymentMethod || 'UPI / Cash').trim(),
+            receiptNo: existing?.billing?.receiptNo || body.billing?.receiptNo || `RPC-REC-${Date.now().toString().slice(-6)}`
+        }
+    };
+}
+
+// Admin Patient Prescription Management Routes
+app.get('/api/admin/patients', requireDoctor, async (req, res) => {
+    try {
+        const list = await listAllPatientRecords();
+        return res.json(list);
+    } catch {
+        return res.status(500).json({ message: 'Unable to load patient records.' });
+    }
+});
+
+app.post('/api/admin/patients', requireDoctor, async (req, res) => {
+    const cleaned = String(req.body?.phone || '').replace(/\D/g, '').slice(-10);
+    if (cleaned.length !== 10) {
+        return res.status(400).json({ message: 'Please enter a valid 10-digit patient mobile number.' });
+    }
+    if (!String(req.body?.name || '').trim()) {
+        return res.status(400).json({ message: 'Patient full name is required.' });
+    }
+
+    const existing = await findPatientRecordByPhone(cleaned);
+    const record = normalizePatientPayload(req.body, existing);
+
+    if (databaseIsReady()) {
+        try {
+            const saved = await PatientRecord.findOneAndUpdate(
+                { phone: cleaned },
+                { $set: record },
+                { upsert: true, new: true }
+            ).lean();
+            return res.status(200).json({ success: true, patient: saved });
+        } catch (err) {
+            console.error('Save patient record DB error:', err);
+            return res.status(500).json({ message: 'Unable to save prescription to database.' });
+        }
+    }
+
+    const idx = patientRecords.findIndex(p => p.phone === cleaned);
+    if (idx >= 0) {
+        patientRecords[idx] = record;
+    } else {
+        patientRecords.unshift(record);
+    }
+    return res.status(200).json({ success: true, patient: record });
+});
+
+app.delete('/api/admin/patients/:phone', requireDoctor, async (req, res) => {
+    const cleaned = String(req.params.phone || '').replace(/\D/g, '').slice(-10);
+    await ensureSeededPatientsInDb();
+    if (databaseIsReady()) {
+        await PatientRecord.deleteOne({ phone: cleaned });
+    }
+    const idx = patientRecords.findIndex(p => p.phone === cleaned);
+    if (idx >= 0) patientRecords.splice(idx, 1);
+    return res.json({ success: true });
+});
+
 // Patient Portal Routes (Real Email OTP Verification Only)
 app.post('/api/patient/verify-email', async (req, res) => {
     const { phone, email, verifiedToken } = req.body;
@@ -801,7 +1000,7 @@ app.post('/api/patient/verify-email', async (req, res) => {
         return res.status(401).json({ message: err.message || 'Email OTP verification failed.' });
     }
 
-    let patient = patientRecords.find(p => p.phone === cleaned);
+    let patient = await findPatientRecordByPhone(cleaned);
     if (!patient) {
         await databaseConnection;
         let matchingAppt = appointments.find(a => (a.phone || '').replace(/\D/g, '').slice(-10) === cleaned);
@@ -862,7 +1061,17 @@ app.post('/api/patient/verify-email', async (req, res) => {
                 receiptNo: 'RPC-REC-' + Date.now().toString().slice(-6)
             }
         };
-        patientRecords.push(patient);
+        if (databaseIsReady()) {
+            try {
+                patient = await PatientRecord.findOneAndUpdate(
+                    { phone: cleaned },
+                    { $setOnInsert: patient },
+                    { upsert: true, new: true }
+                ).lean();
+            } catch {}
+        } else {
+            patientRecords.push(patient);
+        }
     }
 
     return res.json({
@@ -872,7 +1081,7 @@ app.post('/api/patient/verify-email', async (req, res) => {
     });
 });
 
-app.get('/api/patient/records/:phone', (req, res) => {
+app.get('/api/patient/records/:phone', async (req, res) => {
     const authHeader = req.headers.authorization || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
     const cleaned = req.params.phone.replace(/\D/g, '').slice(-10);
@@ -882,7 +1091,7 @@ app.get('/api/patient/records/:phone', (req, res) => {
     } catch {
         return res.status(401).json({ message: 'Valid OTP verification token is required.' });
     }
-    const patient = patientRecords.find(p => p.phone === cleaned);
+    const patient = await findPatientRecordByPhone(cleaned);
     if (!patient) return res.status(404).json({ message: 'Patient record not found.' });
     return res.json(patient);
 });
