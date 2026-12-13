@@ -45,6 +45,11 @@
   status = 200
 
 [[redirects]]
+  from = "/admin-prescriptions"
+  to = "/admin-prescriptions.html"
+  status = 200
+
+[[redirects]]
   from = "/patient-portal"
   to = "/patient-portal.html"
   status = 200

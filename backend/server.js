@@ -859,10 +859,11 @@ async function findPatientRecordByPhone(cleanedPhone) {
 
 function normalizePatientPayload(body, existing) {
     const cleaned = String(body.phone || '').replace(/\D/g, '').slice(-10);
-    const consultFee = Math.max(0, Number(body.billing?.consultationFee ?? body.consultationFee ?? 800) || 0);
+    const paidRaw = body.billing?.paidAmount ?? body.paidAmount;
+    const paidAmount = Math.max(0, Number(paidRaw ?? body.billing?.totalAmount ?? 800) || 0);
+    const consultFee = Math.max(0, Number(body.billing?.consultationFee ?? body.consultationFee ?? paidAmount) || 0);
     const therapyFee = Math.max(0, Number(body.billing?.therapySessions ?? body.therapySessions ?? 0) || 0);
-    const totalAmount = Math.max(0, Number(body.billing?.totalAmount ?? (consultFee + therapyFee)) || (consultFee + therapyFee));
-    const paidAmount = Math.max(0, Number(body.billing?.paidAmount ?? totalAmount) || 0);
+    const totalAmount = Math.max(0, Number(body.billing?.totalAmount ?? paidRaw ?? (consultFee + therapyFee)) || 0);
     const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
     const checkupDate = String(body.checkupDate || existing?.checkupDate || todayStr).trim();
 

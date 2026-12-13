@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Patient Prescriptions (Rx) | Admin Portal</title>
+    <link rel="stylesheet" href="css/admin.css">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="admin-wrapper">
+        <aside class="sidebar">
+            <h2>Dr. Subhajit</h2>
+            <nav>
+                <a href="admin.html">← Admin Dashboard</a>
+                <a href="admin-prescriptions.html" style="color: var(--primary); background: rgba(0, 242, 255, 0.08); border-color: rgba(0, 242, 255, 0.25);">Patient Prescriptions (Rx)</a>
+                <a href="index.html" class="nav-ext">← View Website</a>
+                <button id="logoutBtn" class="btn-logout" type="button">Sign Out</button>
+            </nav>
+        </aside>
+
+        <main class="content">
+            <section id="prescriptions" class="glass-card">
+                <div class="rx-section-head">
+                    <div>
+                        <h3>Patient Prescriptions (Rx)</h3>
+                        <p class="rx-subtext">Yahan sirf patient ka Name, Mobile Number, Check-up Date, Medicines aur Paid Amount add ya edit karein — yeh seedha Patient Portal par sync hota hai.</p>
+                    </div>
+                    <button type="button" class="btn-view" id="rxNewPatientBtn">+ New Patient Rx</button>
+                </div>
+
+                <div class="table-container" style="margin-bottom: 28px;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Patient Name</th>
+                                <th>Mobile Number</th>
+                                <th>Check-up Date</th>
+                                <th>Medicines</th>
+                                <th>Paid Amount</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rxPatientsTableBody">
+                            <tr>
+                                <td colspan="6" style="text-align: center; color: var(--text-dim);">Loading patient prescriptions...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <form id="rxEditorForm" class="rx-editor-box">
+                    <div class="rx-editor-header">
+                        <h4 id="rxFormTitle">Add / Update Patient Prescription (Rx)</h4>
+                        <span class="rx-sync-badge">Syncs Live with Patient Portal</span>
+                    </div>
+
+                    <div class="rx-grid-4">
+                        <div class="rx-field">
+                            <label for="rxName">Patient Name *</label>
+                            <input type="text" id="rxName" placeholder="e.g. Modhurima Di" required>
+                        </div>
+                        <div class="rx-field">
+                            <label for="rxPhone">Mobile Number (10 digits) *</label>
+                            <input type="tel" id="rxPhone" inputmode="numeric" maxlength="10" pattern="\d{10}" placeholder="e.g. 8100424790" required>
+                        </div>
+                        <div class="rx-field">
+                            <label for="rxCheckupDate">Check-up Date *</label>
+                            <input type="text" id="rxCheckupDate" placeholder="e.g. 13 Dec 2026" required>
+                        </div>
+                        <div class="rx-field">
+                            <label for="rxPaidAmount">Paid Amount (₹) *</label>
+                            <input type="number" id="rxPaidAmount" min="0" value="800" required>
+                        </div>
+                    </div>
+
+                    <div class="rx-meds-header" style="margin-top: 10px;">
+                        <label>Prescribed Medicines</label>
+                        <button type="button" class="btn-view" id="rxAddMedBtn">+ Add Medicine</button>
+                    </div>
+                    <div id="rxMedicinesContainer" class="rx-meds-list"></div>
+
+                    <div class="rx-submit-row">
+                        <button type="submit" class="btn-primary" id="rxSaveBtn">💾 Save Prescription</button>
+                        <p id="rxSaveMsg" class="rx-save-msg" role="status" aria-live="polite"></p>
+                    </div>
+                </form>
+            </section>
+        </main>
+    </div>
+
+    <!-- Prescription Preview Modal -->
+    <div id="rxPreviewModal" class="rx-modal-overlay" hidden>
+        <div class="rx-modal-card">
+            <div class="rx-modal-head">
+                <div>
+                    <h3 id="rxModalTitle">Patient Prescription (Rx)</h3>
+                    <p id="rxModalMeta" style="color: var(--text-dim); font-size: 0.85rem;"></p>
+                </div>
+                <button type="button" class="rx-modal-close" id="rxModalCloseBtn" aria-label="Close modal">✕</button>
+            </div>
+            <div id="rxModalBody" class="rx-modal-body"></div>
+            <div class="rx-modal-foot">
+                <button type="button" class="btn-primary" id="rxModalEditBtn">✏️ Edit This Prescription</button>
+                <button type="button" class="btn-reject" id="rxModalDoneBtn">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/admin-prescriptions.js"></script>
+</body>
+</html>

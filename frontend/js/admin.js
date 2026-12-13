@@ -191,34 +191,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    // 5. PATIENT PRESCRIPTIONS & BILLING MANAGER (RX)
-    const rxPatientsTableBody = document.getElementById('rxPatientsTableBody');
-    const rxEditorForm = document.getElementById('rxEditorForm');
-    const rxFormTitle = document.getElementById('rxFormTitle');
-    const rxNewPatientBtn = document.getElementById('rxNewPatientBtn');
-    const rxPhoneInput = document.getElementById('rxPhone');
-    const rxNameInput = document.getElementById('rxName');
-    const rxEmailInput = document.getElementById('rxEmail');
-    const rxAgeInput = document.getElementById('rxAge');
-    const rxGenderInput = document.getElementById('rxGender');
-    const rxCheckupDateInput = document.getElementById('rxCheckupDate');
-    const rxNextVisitInput = document.getElementById('rxNextVisit');
-    const rxDiagnosisInput = document.getElementById('rxDiagnosis');
-    const rxMedicinesContainer = document.getElementById('rxMedicinesContainer');
-    const rxAddMedBtn = document.getElementById('rxAddMedBtn');
-    const rxExercisesInput = document.getElementById('rxExercises');
-    const rxPrecautionsInput = document.getElementById('rxPrecautions');
-    const rxVisitTitleInput = document.getElementById('rxVisitTitle');
-    const rxVisitNotesInput = document.getElementById('rxVisitNotes');
-    const rxConsultFeeInput = document.getElementById('rxConsultFee');
-    const rxTherapyFeeInput = document.getElementById('rxTherapyFee');
-    const rxTotalAmountInput = document.getElementById('rxTotalAmount');
-    const rxPaidAmountInput = document.getElementById('rxPaidAmount');
-    const rxPaymentStatusInput = document.getElementById('rxPaymentStatus');
-    const rxPaymentMethodInput = document.getElementById('rxPaymentMethod');
-    const rxSaveBtn = document.getElementById('rxSaveBtn');
-    const rxSaveMsg = document.getElementById('rxSaveMsg');
-
+    // 5. PRESCRIPTION PREVIEW MODAL & NAVIGATION TO DEDICATED RX PAGE
     const rxPreviewModal = document.getElementById('rxPreviewModal');
     const rxModalTitle = document.getElementById('rxModalTitle');
     const rxModalMeta = document.getElementById('rxModalMeta');
@@ -237,136 +210,30 @@ document.addEventListener('DOMContentLoaded', async () => {
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
 
-    const getTodayFormatted = () => new Date().toLocaleDateString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric'
-    });
-
-    const addMedicineRow = (med = {}) => {
-        if (!rxMedicinesContainer) return;
-        const row = document.createElement('div');
-        row.className = 'rx-med-row';
-        row.innerHTML = `
-            <input type="text" class="med-name" placeholder="Medicine name (e.g. Pregabalin 75mg)" value="${escapeHtml(med.name || '')}">
-            <input type="text" class="med-dosage" placeholder="Dosage (e.g. 1 Cap at night)" value="${escapeHtml(med.dosage || '')}">
-            <input type="text" class="med-duration" placeholder="Duration (15 Days)" value="${escapeHtml(med.duration || '')}">
-            <input type="text" class="med-notes" placeholder="Notes / Purpose" value="${escapeHtml(med.notes || '')}">
-            <button type="button" class="rx-remove-med-btn" title="Remove medicine" aria-label="Remove medicine">✕</button>
-        `;
-        row.querySelector('.rx-remove-med-btn')?.addEventListener('click', () => {
-            row.remove();
-            if (rxMedicinesContainer.children.length === 0) {
-                addMedicineRow();
-            }
-        });
-        rxMedicinesContainer.appendChild(row);
-    };
-
-    const syncTotalsFromFees = () => {
-        const cFee = Math.max(0, Number(rxConsultFeeInput?.value || 0));
-        const tFee = Math.max(0, Number(rxTherapyFeeInput?.value || 0));
-        const prevTotal = Number(rxTotalAmountInput?.value || 0);
-        const nextTotal = cFee + tFee;
-        if (rxTotalAmountInput) rxTotalAmountInput.value = String(nextTotal);
-        if (rxPaidAmountInput && (Number(rxPaidAmountInput.value) === prevTotal || Number(rxPaidAmountInput.value) === 0)) {
-            rxPaidAmountInput.value = String(nextTotal);
-        }
-    };
-
-    rxConsultFeeInput?.addEventListener('input', syncTotalsFromFees);
-    rxTherapyFeeInput?.addEventListener('input', syncTotalsFromFees);
-
-    const resetRxForm = (prefill = {}) => {
-        if (!rxEditorForm) return;
-        rxEditorForm.reset();
-        if (rxFormTitle) {
-            rxFormTitle.textContent = prefill.phone
-                ? `Edit Prescription: ${prefill.name || prefill.phone}`
-                : 'Add / Update Patient Prescription (Rx)';
-        }
-        if (rxPhoneInput) rxPhoneInput.value = prefill.phone || '';
-        if (rxNameInput) rxNameInput.value = prefill.name || '';
-        if (rxEmailInput) rxEmailInput.value = prefill.email || '';
-        if (rxAgeInput) rxAgeInput.value = prefill.age || 35;
-        if (rxGenderInput) rxGenderInput.value = ['Female', 'Male', 'Other'].includes(prefill.gender) ? prefill.gender : 'Female';
-        if (rxCheckupDateInput) rxCheckupDateInput.value = prefill.checkupDate || getTodayFormatted();
-        if (rxNextVisitInput) rxNextVisitInput.value = prefill.nextVisit || 'After 7 days';
-        if (rxDiagnosisInput) rxDiagnosisInput.value = prefill.diagnosis || '';
-
-        if (rxMedicinesContainer) {
-            rxMedicinesContainer.innerHTML = '';
-            const meds = Array.isArray(prefill.medicines) && prefill.medicines.length > 0
-                ? prefill.medicines
-                : [{}];
-            meds.forEach(addMedicineRow);
-        }
-
-        if (rxExercisesInput) {
-            rxExercisesInput.value = Array.isArray(prefill.exercises) ? prefill.exercises.join('\n') : '';
-        }
-        if (rxPrecautionsInput) {
-            rxPrecautionsInput.value = prefill.precautions || '';
-        }
-        if (rxVisitTitleInput) rxVisitTitleInput.value = '';
-        if (rxVisitNotesInput) rxVisitNotesInput.value = '';
-
-        const billing = prefill.billing || {};
-        const cFee = billing.consultationFee ?? 800;
-        const tFee = billing.therapySessions ?? 0;
-        const totFee = billing.totalAmount ?? (cFee + tFee);
-        const paidFee = billing.paidAmount ?? totFee;
-
-        if (rxConsultFeeInput) rxConsultFeeInput.value = String(cFee);
-        if (rxTherapyFeeInput) rxTherapyFeeInput.value = String(tFee);
-        if (rxTotalAmountInput) rxTotalAmountInput.value = String(totFee);
-        if (rxPaidAmountInput) rxPaidAmountInput.value = String(paidFee);
-        if (rxPaymentStatusInput) rxPaymentStatusInput.value = billing.paymentStatus || 'PAID IN FULL';
-        if (rxPaymentMethodInput) rxPaymentMethodInput.value = billing.paymentMethod || 'UPI / Google Pay';
-
-        if (rxSaveMsg) {
-            rxSaveMsg.textContent = '';
-            rxSaveMsg.className = 'rx-save-msg';
-        }
-    };
-
     const openRxModal = (patient) => {
         if (!rxPreviewModal || !patient) return;
         modalActivePatient = patient;
         if (rxModalTitle) rxModalTitle.textContent = `Prescription: ${patient.name || 'Patient'}`;
         if (rxModalMeta) {
-            rxModalMeta.textContent = `Mobile: +91 ${patient.phone} | Check-up: ${patient.checkupDate || 'Recent'} | Next Visit: ${patient.nextVisit || 'As advised'}`;
+            rxModalMeta.textContent = `Mobile: +91 ${patient.phone} | Check-up: ${patient.checkupDate || 'Recent'}`;
         }
 
         const medsHtml = (patient.medicines || []).length > 0
-            ? patient.medicines.map(m => `<li><strong>${escapeHtml(m.name)}</strong> — ${escapeHtml(m.dosage)} (${escapeHtml(m.duration)}) ${m.notes ? `• <em>${escapeHtml(m.notes)}</em>` : ''}</li>`).join('')
+            ? patient.medicines.map(m => `<li><strong>${escapeHtml(m.name)}</strong> — ${escapeHtml(m.dosage)} (${escapeHtml(m.duration)})${m.notes ? ` • <em>${escapeHtml(m.notes)}</em>` : ''}</li>`).join('')
             : '<li style="color: #94a3b8;">No oral medications prescribed.</li>';
 
-        const exHtml = (patient.exercises || []).length > 0
-            ? patient.exercises.map(ex => `<li>${escapeHtml(ex)}</li>`).join('')
-            : '<li style="color: #94a3b8;">No specific exercises added.</li>';
-
         const paidAmt = Number(patient.billing?.paidAmount ?? patient.billing?.totalAmount ?? 800).toLocaleString('en-IN');
-        const payStatus = patient.billing?.paymentStatus || 'PAID IN FULL';
 
         if (rxModalBody) {
             rxModalBody.innerHTML = `
                 <div class="rx-modal-block">
-                    <h5>🩺 Clinical Diagnosis</h5>
-                    <p>${escapeHtml(patient.diagnosis || 'Clinical Physiotherapy Evaluation')}</p>
-                </div>
-                <div class="rx-modal-block">
-                    <h5>💊 Medicines &amp; Supplements</h5>
+                    <h5>💊 Prescribed Medicines</h5>
                     <ul style="padding-left: 18px; display: flex; flex-direction: column; gap: 6px;">${medsHtml}</ul>
                 </div>
                 <div class="rx-modal-block">
-                    <h5>🏋️ Prescribed Exercises</h5>
-                    <ul style="padding-left: 18px; display: flex; flex-direction: column; gap: 6px;">${exHtml}</ul>
-                </div>
-                <div class="rx-modal-block">
-                    <h5>⚠️ Precautions &amp; Billing</h5>
-                    <p style="margin-bottom: 8px;">${escapeHtml(patient.precautions || 'Follow prescribed posture guidelines.')}</p>
-                    <p><strong style="color: #34d399;">Paid Amount: ₹${paidAmt}</strong> (${escapeHtml(payStatus)} • ${escapeHtml(patient.billing?.paymentMethod || 'UPI')})</p>
+                    <h5>💳 Paid Amount &amp; Check-up</h5>
+                    <p>Check-up Date: <strong>${escapeHtml(patient.checkupDate || 'Recent')}</strong></p>
+                    <p style="margin-top: 6px;">Paid Amount: <strong style="color: #34d399;">₹${paidAmt}</strong></p>
                 </div>
             `;
         }
@@ -384,191 +251,35 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     rxModalEditBtn?.addEventListener('click', () => {
         if (modalActivePatient) {
-            resetRxForm(modalActivePatient);
-            closeRxModal();
-            rxEditorForm?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            const q = new URLSearchParams({
+                phone: modalActivePatient.phone || '',
+                name: modalActivePatient.name || '',
+                date: modalActivePatient.checkupDate || ''
+            });
+            window.location.href = `admin-prescriptions.html?${q.toString()}`;
         }
     });
 
     const loadAdminPatients = async () => {
-        if (!rxPatientsTableBody) return;
         try {
             const res = await fetch(`${BACKEND_URL}/api/admin/patients`, {
                 credentials: 'include'
             });
-            if (!res.ok) throw new Error('Failed to load patient prescriptions');
+            if (!res.ok) return;
             const list = await res.json();
             allPatientsCache = Array.isArray(list) ? list : [];
-
-            if (allPatientsCache.length === 0) {
-                rxPatientsTableBody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-dim);">No patient prescriptions yet. Add one below.</td></tr>`;
-                return;
-            }
-
-            rxPatientsTableBody.innerHTML = allPatientsCache.map((p, idx) => {
-                const medCount = p.medicines?.length || 0;
-                const exCount = p.exercises?.length || 0;
-                const paidAmt = Number(p.billing?.paidAmount ?? p.billing?.totalAmount ?? 0).toLocaleString('en-IN');
-                return `
-                    <tr>
-                        <td><strong>${escapeHtml(p.name)}</strong><br><span style="font-size:0.75rem; color:#94a3b8;">${escapeHtml(p.id)}</span></td>
-                        <td>+91 ${escapeHtml(p.phone)}</td>
-                        <td>${escapeHtml(p.checkupDate || 'Recent')}</td>
-                        <td>${escapeHtml(p.diagnosis || 'Therapy')}<br><span style="font-size:0.75rem; color:#2dd4bf;">${medCount} Meds • ${exCount} Exercises</span></td>
-                        <td><span class="rx-paid-pill">₹${paidAmt} • ${escapeHtml(p.billing?.paymentStatus || 'PAID')}</span></td>
-                        <td style="white-space: nowrap;">
-                            <button type="button" class="btn-view rx-table-view-btn" data-idx="${idx}" style="margin-right: 6px;">👁️ View</button>
-                            <button type="button" class="btn-accept rx-table-edit-btn" data-idx="${idx}" style="margin-right: 0;">✏️ Edit Rx</button>
-                        </td>
-                    </tr>
-                `;
-            }).join('');
         } catch (err) {
-            console.error('Patient prescriptions fetch error:', err);
-            rxPatientsTableBody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: #f87171;">Unable to load patient prescriptions.</td></tr>`;
+            console.warn('Patient prescriptions cache skipped:', err.message);
         }
     };
 
-    rxPatientsTableBody?.addEventListener('click', (e) => {
-        const viewBtn = e.target.closest('.rx-table-view-btn');
-        if (viewBtn) {
-            const patient = allPatientsCache[Number(viewBtn.dataset.idx)];
-            if (patient) openRxModal(patient);
-            return;
-        }
-        const editBtn = e.target.closest('.rx-table-edit-btn');
-        if (editBtn) {
-            const patient = allPatientsCache[Number(editBtn.dataset.idx)];
-            if (patient) {
-                resetRxForm(patient);
-                rxEditorForm?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }
-        }
-    });
-
-    rxAddMedBtn?.addEventListener('click', () => addMedicineRow());
-    rxNewPatientBtn?.addEventListener('click', () => {
-        resetRxForm();
-        rxEditorForm?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        rxPhoneInput?.focus();
-    });
-
-    rxEditorForm?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const phone = (rxPhoneInput?.value || '').replace(/\D/g, '').slice(-10);
-        const name = (rxNameInput?.value || '').trim();
-
-        if (phone.length !== 10) {
-            if (rxSaveMsg) {
-                rxSaveMsg.textContent = 'Kripya sahi 10-digit mobile number daalein.';
-                rxSaveMsg.className = 'rx-save-msg error';
-            }
-            rxPhoneInput?.focus();
-            return;
-        }
-        if (!name) {
-            if (rxSaveMsg) {
-                rxSaveMsg.textContent = 'Patient ka naam zaroori hai.';
-                rxSaveMsg.className = 'rx-save-msg error';
-            }
-            rxNameInput?.focus();
-            return;
-        }
-
-        const medicines = Array.from(rxMedicinesContainer?.querySelectorAll('.rx-med-row') || [])
-            .map(row => ({
-                name: row.querySelector('.med-name')?.value.trim() || '',
-                dosage: row.querySelector('.med-dosage')?.value.trim() || '',
-                duration: row.querySelector('.med-duration')?.value.trim() || '',
-                notes: row.querySelector('.med-notes')?.value.trim() || ''
-            }))
-            .filter(m => m.name);
-
-        const exercises = (rxExercisesInput?.value || '')
-            .split(/\r?\n/)
-            .map(line => line.trim())
-            .filter(Boolean);
-
-        const consultFee = Math.max(0, Number(rxConsultFeeInput?.value || 0));
-        const therapySessions = Math.max(0, Number(rxTherapyFeeInput?.value || 0));
-        const totalAmount = Math.max(0, Number(rxTotalAmountInput?.value || (consultFee + therapySessions)));
-        const paidAmount = Math.max(0, Number(rxPaidAmountInput?.value || 0));
-
-        const payload = {
-            phone,
-            name,
-            email: (rxEmailInput?.value || '').trim(),
-            age: Number(rxAgeInput?.value || 35),
-            gender: rxGenderInput?.value || 'General',
-            checkupDate: (rxCheckupDateInput?.value || '').trim() || getTodayFormatted(),
-            nextVisit: (rxNextVisitInput?.value || '').trim() || 'As advised',
-            diagnosis: (rxDiagnosisInput?.value || '').trim(),
-            medicines,
-            exercises,
-            precautions: (rxPrecautionsInput?.value || '').trim(),
-            newVisitTitle: (rxVisitTitleInput?.value || '').trim(),
-            newVisitNotes: (rxVisitNotesInput?.value || '').trim(),
-            billing: {
-                consultationFee: consultFee,
-                therapySessions,
-                totalAmount,
-                paidAmount,
-                paymentStatus: rxPaymentStatusInput?.value || 'PAID IN FULL',
-                paymentDate: (rxCheckupDateInput?.value || '').trim() || getTodayFormatted(),
-                paymentMethod: rxPaymentMethodInput?.value || 'UPI / Google Pay'
-            }
-        };
-
-        if (rxSaveBtn) {
-            rxSaveBtn.disabled = true;
-            rxSaveBtn.textContent = '⏳ Saving Prescription...';
-        }
-        if (rxSaveMsg) {
-            rxSaveMsg.textContent = '';
-            rxSaveMsg.className = 'rx-save-msg';
-        }
-
-        try {
-            const res = await fetch(`${BACKEND_URL}/api/admin/patients`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                credentials: 'include',
-                body: JSON.stringify(payload)
-            });
-            const data = await res.json();
-            if (!res.ok || !data.success) {
-                throw new Error(data.message || 'Unable to save prescription.');
-            }
-            if (rxSaveMsg) {
-                rxSaveMsg.textContent = `✅ ${data.patient.name} (+91 ${data.patient.phone}) ka prescription & payment save ho gaya! Ab Patient Portal par dikhega.`;
-                rxSaveMsg.className = 'rx-save-msg success';
-            }
-            if (rxVisitTitleInput) rxVisitTitleInput.value = '';
-            if (rxVisitNotesInput) rxVisitNotesInput.value = '';
-            await loadAdminPatients();
-        } catch (err) {
-            if (rxSaveMsg) {
-                rxSaveMsg.textContent = err.message || 'Save karne me error aaya.';
-                rxSaveMsg.className = 'rx-save-msg error';
-            }
-        } finally {
-            if (rxSaveBtn) {
-                rxSaveBtn.disabled = false;
-                rxSaveBtn.textContent = '💾 Save Prescription & Publish to Patient Portal';
-            }
-        }
-    });
-
-    // History View RX click handler
     document.addEventListener('click', (e) => {
         const histBtn = e.target.closest('.rx-history-view-btn');
         if (!histBtn) return;
 
         const phone = histBtn.dataset.phone || '';
         const name = histBtn.dataset.name || 'Patient';
-        const problem = histBtn.dataset.problem || 'Clinical Physiotherapy Rehab';
-        const slot = histBtn.dataset.slot || getTodayFormatted();
-        const email = histBtn.dataset.email || '';
+        const slot = histBtn.dataset.slot || '';
 
         const matched = allPatientsCache.find(p =>
             (phone && p.phone === phone) ||
@@ -578,22 +289,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (matched) {
             openRxModal(matched);
         } else {
-            resetRxForm({
-                phone,
-                name,
-                email,
-                diagnosis: problem,
-                checkupDate: slot
-            });
-            rxEditorForm?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            if (rxSaveMsg) {
-                rxSaveMsg.textContent = `Is patient (${name}) ke liye abhi prescription form khol diya gaya hai — medicines aur paid amount bhar kar save karein.`;
-                rxSaveMsg.className = 'rx-save-msg success';
-            }
+            const q = new URLSearchParams({ phone, name, date: slot });
+            window.location.href = `admin-prescriptions.html?${q.toString()}`;
         }
     });
-
-    resetRxForm();
 
     // 6. CLINIC PHOTOS MANAGEMENT
     const adminPhotosGrid = document.getElementById('adminPhotosGrid');
