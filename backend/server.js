@@ -131,9 +131,10 @@ function getEmailTransporter() {
     const smtpHost = (process.env.SMTP_HOST || '').trim();
     const smtpUser = (process.env.SMTP_USER || '').trim();
     const smtpPass = (process.env.SMTP_PASS || '').trim();
+    const smtpFrom = (process.env.SMTP_FROM || smtpUser).trim();
     if (smtpHost && smtpUser && smtpPass) {
         return {
-            from: `"Roy PhysioCare" <${smtpUser}>`,
+            from: `"Roy PhysioCare" <${smtpFrom}>`,
             transporter: nodemailer.createTransport({
                 host: smtpHost,
                 port: Number(process.env.SMTP_PORT || 587),
@@ -184,7 +185,7 @@ app.post('/api/otp/send-email', async (req, res) => {
     const secret = getOtpSecret();
     if (!mailer || !secret) {
         return res.status(503).json({
-            message: 'Real Email OTP bhejne ke liye Netlify Environment Variables me GMAIL_USER aur GMAIL_APP_PASSWORD add karna zaroori hai.'
+            message: 'Real Email OTP bhejne ke liye Netlify Environment Variables me Brevo SMTP (SMTP_HOST, SMTP_USER, SMTP_PASS, SMTP_FROM) ya GMAIL_USER / GMAIL_APP_PASSWORD add karna zaroori hai.'
         });
     }
 
